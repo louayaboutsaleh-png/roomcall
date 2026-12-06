@@ -1,6 +1,6 @@
 # RoomCall: Pitch
 
-**Team:** _[Team name]_ · **Members:** _[Name]_, _[Name]_, _[Name]_
+**Team:** AL · **Members:** Louay Abou Saleh, Abed Kaakour
 
 ## 1. The problem
 
