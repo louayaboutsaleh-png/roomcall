@@ -29,10 +29,9 @@ RoomCall has no accounts, no payments and no guest names. For each request it st
 
 ## Team
 
-**Team name:** _TBD_
+**Team name:** AL
 
 **Members:**
 
-- _Name_
-- _Name_
-- _Name_
+- Louay Abou Saleh
+- Abed Kaakour
