@@ -8,7 +8,7 @@ RoomCall lets hotel guests send simple requests (towels, cleaning, etc.) from th
 Each room has its own page at `/room/<number>`, opened from a QR code. The guest picks exactly one request type (Towels, Cleaning, Maintenance, Water, Other), can add an optional note (max 200 characters), then taps **Send**.
 
 **R2 — Consent and privacy**
-The guest page shows one line explaining that only the room number, request type, note and time are stored. Internally each request also has a status (Waiting or Done) and an ID; nothing else is stored. No names, phone numbers or email addresses are ever stored.
+The guest page shows one line explaining that only the room number, request type, note and time are stored. Internally each request also has a status (Waiting or Done) and an ID; nothing else is stored. No names, phone numbers or email addresses are ever stored. Under the note box the page shows the hint "Please don't write your name or phone number."
 
 **R3 — Reception screen**
 `/reception` shows all open requests, newest first, each with room number, type, note and how long ago it was sent. It refreshes automatically every 3 seconds. It is protected by a staff key read from the environment variable `STAFF_KEY`; the key is never hard-coded.
@@ -59,6 +59,12 @@ All pages are responsive and usable on a 375px-wide phone screen.
 **A17 (R6)** Given a 375px-wide phone screen and a laptop screen, When reception opens `/reception`, Then the list of requests and the Done buttons are readable and usable on both without horizontal scrolling.
 
 **A18 (R3)** Given `STAFF_KEY` is not set on the server, When anyone opens `/reception`, with or without a key (e.g. `/reception?key=anything`), Then access is refused and no requests are shown.
+
+**A19 (R2)** Given I open `/room/12`, When the page loads, Then I see the hint "Please don't write your name or phone number." directly under the note box.
+
+## Known risks
+
+- **Room spam:** anyone who knows a room URL (e.g. `/room/12`) can send requests for that room, and room URLs are easy to guess. Accepted for now. Possible later fix: a secret code in each room's QR link.
 
 ## Out of scope
 

@@ -21,3 +21,6 @@ logs/
 
 # Local database
 roomcall.db*
+
+# Pytest
+.pytest_cache/
