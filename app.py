@@ -49,6 +49,14 @@ def close_db(exc=None):
         db.close()
 
 
+def get_request(room, request_id):
+    """Return the request with this ID for this room, or None."""
+    return get_db().execute(
+        "SELECT id, type, note, status FROM requests WHERE id = ? AND room = ?",
+        (request_id, room),
+    ).fetchone()
+
+
 def parse_room(text):
     """Return the room number as an int from 1 to 9999, or None if it is invalid."""
     if not ROOM_PATTERN.fullmatch(text):
@@ -72,8 +80,13 @@ def create_app(test_config=None):
         room = parse_room(number)
         if room is None:
             return render_template("invalid_room.html"), 400
+        # After Send we redirect here with ?sent=<id>; show that request's status.
+        # A missing, non-numeric or unknown ID (or one from another room) is ignored.
+        sent_id = request.args.get("sent", type=int)
+        sent = get_request(room, sent_id) if sent_id is not None else None
         return render_template(
-            "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX
+            "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+            sent=sent,
         )
 
     @app.post("/room/<number>")

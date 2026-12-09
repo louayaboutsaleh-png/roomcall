@@ -111,3 +111,30 @@ def test_A15_invalid_room_numbers_are_rejected_and_nothing_saved(app, client):
 
     # Then: no request was saved.
     assert _all_rows(app) == [], "No request may be saved for an invalid room"
+
+
+def test_A1_towels_send_shows_request_sent_and_waiting(client):
+    """
+    A1 (R1)
+    Given I open /room/12,
+    When I tap "Towels" and Send,
+    Then I see "Request sent" and its status "Waiting".
+    """
+    # Given: the guest page for room 12 opens, with no confirmation yet.
+    page = client.get("/room/12")
+    assert page.status_code == 200
+    assert "Request sent" not in page.get_data(as_text=True), (
+        "A plain /room/12 must not show 'Request sent'"
+    )
+
+    # When: tap "Towels" and Send, following the redirect back to the page.
+    response = client.post(
+        "/room/12", data={"type": "Towels"}, follow_redirects=True
+    )
+
+    # Then: the page confirms the request, its type and its status "Waiting".
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Request sent" in html, "Expected 'Request sent' after Send"
+    assert "Towels" in html, "Expected the request type 'Towels' after Send"
+    assert "Waiting" in html, "Expected the status 'Waiting' after Send"
