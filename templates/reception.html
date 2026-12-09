@@ -2,5 +2,17 @@
 {% block title %}Reception – RoomCall{% endblock %}
 {% block content %}
 <h1>Reception</h1>
-<p>Open requests will appear here.</p>
+{% if open_requests %}
+<ul class="requests">
+  {% for r in open_requests %}
+  <li class="request">
+    <p class="request-title">Room {{ r.room }} – {{ r.type }}</p>
+    {% if r.note %}<p class="request-note">{{ r.note }}</p>{% endif %}
+    <p class="request-age">{{ r.age }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No open requests.</p>
+{% endif %}
 {% endblock %}

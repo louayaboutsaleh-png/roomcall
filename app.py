@@ -69,6 +69,22 @@ def parse_room(text):
     return room if 1 <= room <= 9999 else None
 
 
+def time_ago(created_at, now):
+    """Return a short label like "5 min ago" for an ISO 8601 UTC time.
+
+    `now` is passed in (an aware UTC datetime) so the result is deterministic.
+    Always rounds down; anything under a minute (or in the future) is "just now".
+    """
+    seconds = int((now - datetime.fromisoformat(created_at)).total_seconds())
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60} min ago"
+    if seconds < 86400:
+        return f"{seconds // 3600} h ago"
+    return f"{seconds // 86400} d ago"
+
+
 def staff_key_ok(provided):
     """True only if STAFF_KEY is set and non-empty and `provided` matches it.
 
@@ -154,7 +170,20 @@ def create_app(test_config=None):
         # STAFF_KEY on the server all get the same "Access denied" page.
         if not staff_key_ok(request.args.get("key", "")):
             return staff_only(make_response(render_template("reception_denied.html"), 403))
-        return staff_only(make_response(render_template("reception.html")))
+        # Newest first: AUTOINCREMENT IDs follow insertion order.
+        rows = get_db().execute(
+            "SELECT room, type, note, created_at FROM requests"
+            " WHERE status = 'Waiting' ORDER BY id DESC"
+        ).fetchall()
+        now = datetime.now(timezone.utc)
+        open_requests = [
+            {"room": r["room"], "type": r["type"], "note": r["note"],
+             "age": time_ago(r["created_at"], now)}
+            for r in rows
+        ]
+        return staff_only(make_response(
+            render_template("reception.html", open_requests=open_requests)
+        ))
 
     return app
 

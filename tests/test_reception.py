@@ -102,3 +102,121 @@ def test_A10_staff_key_not_in_source_only_from_env():
             if REAL_STAFF_KEY in path.read_text(encoding="utf-8", errors="ignore"):
                 leaks.append(name)
     assert leaks == [], f"Real STAFF_KEY value found in tracked files: {leaks}"
+
+
+# --- R3.2: open request list (A6, A7) ---------------------------------------
+
+import sqlite3  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+import app as app_module  # noqa: E402
+
+
+def test_A6_reception_shows_room_and_type(client, staff_key, app):
+    """
+    Given room 12 sent "Towels",
+    When reception opens /reception with the right key,
+    Then it shows "Room 12 – Towels" within 3 seconds.
+    """
+    # Given: room 12 sent "Towels".
+    resp = client.post("/room/12", data={"type": "Towels"})
+    assert resp.status_code == 302
+
+    # When: reception opens /reception with the right key.
+    resp = client.get("/reception", query_string={"key": staff_key})
+
+    # Then: the request is listed, and the page is not cached.
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Room 12 – Towels" in body
+    assert "no-store" in resp.headers.get("Cache-Control", "")
+
+    # Once the request is Done it is no longer an open request.
+    conn = sqlite3.connect(app.config["DATABASE"])
+    try:
+        conn.execute("UPDATE requests SET status = 'Done' WHERE room = 12")
+        conn.commit()
+    finally:
+        conn.close()
+    resp = client.get("/reception", query_string={"key": staff_key})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Room 12 – Towels" not in body
+    assert "No open requests." in body
+
+
+def test_A7_reception_newest_first_with_note_and_age(client, staff_key, app):
+    """
+    Given room 12 sent "Water" and then room 30 sent "Cleaning",
+    When reception views /reception,
+    Then "Room 30 – Cleaning" is listed above "Room 12 – Water", and each
+    shows its note and how long ago it was sent (e.g. "1 min ago").
+    """
+    # Given: room 12 sent Water, then room 30 sent Cleaning.
+    assert client.post(
+        "/room/12", data={"type": "Water", "note": "Two bottles please"}
+    ).status_code == 302
+    assert client.post(
+        "/room/30", data={"type": "Cleaning", "note": "<b>after 10</b>"}
+    ).status_code == 302
+
+    # Backdate so the age labels are predictable.
+    now = datetime.now(timezone.utc)
+    conn = sqlite3.connect(app.config["DATABASE"])
+    try:
+        conn.execute(
+            "UPDATE requests SET created_at = ? WHERE room = 12",
+            ((now - timedelta(minutes=5)).isoformat(),),
+        )
+        conn.execute(
+            "UPDATE requests SET created_at = ? WHERE room = 30",
+            ((now - timedelta(seconds=90)).isoformat(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # When: reception views /reception.
+    resp = client.get("/reception", query_string={"key": staff_key})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    # Then: newest first.
+    pos_30 = body.find("Room 30 – Cleaning")
+    pos_12 = body.find("Room 12 – Water")
+    assert pos_30 != -1, "Room 30 – Cleaning not listed"
+    assert pos_12 != -1, "Room 12 – Water not listed"
+    assert pos_30 < pos_12, "Room 30 should be listed above Room 12"
+
+    # Then: each shows its note (HTML in a note is escaped, not rendered).
+    assert "Two bottles please" in body
+    assert "&lt;b&gt;after 10&lt;/b&gt;" in body
+    assert "<b>after 10</b>" not in body
+
+    # Then: each shows how long ago it was sent.
+    assert "1 min ago" in body
+    assert "5 min ago" in body
+
+
+def test_time_ago_format():
+    """
+    Given room 12 sent "Water" and then room 30 sent "Cleaning",
+    When reception views /reception,
+    Then each shows how long ago it was sent (e.g. "1 min ago").
+    (Unit test of the age label helper app.time_ago with a fixed "now".)
+    """
+    # Given: a fixed "now".
+    now = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+    def ago(seconds):
+        # When: the label is computed for a request sent `seconds` ago.
+        return app_module.time_ago((now - timedelta(seconds=seconds)).isoformat(), now)
+
+    # Then: labels are rounded down.
+    assert ago(0) == "just now"
+    assert ago(59) == "just now"
+    assert ago(60) == "1 min ago"
+    assert ago(119) == "1 min ago"
+    assert ago(3600) == "1 h ago"
+    assert ago(90000) == "1 d ago"
+    assert ago(-30) == "just now"  # future time
