@@ -1,4 +1,4 @@
-"""Acceptance tests for the guest page privacy texts (SPEC R2)."""
+"""Acceptance tests for SPEC R2: the privacy texts on the guest page and the fields that are stored."""
 import sqlite3
 from html.parser import HTMLParser
 
