@@ -23,7 +23,11 @@
   </fieldset>
 
   <label for="note">Note (optional)</label>
-  <textarea id="note" name="note" maxlength="{{ note_max }}" rows="3"></textarea>
+  <textarea id="note" name="note" maxlength="{{ note_max }}" rows="3"
+            aria-describedby="note-hint"></textarea>
+  <p id="note-hint" class="hint">Please don't write your name or phone number.</p>
+
+  <p class="privacy">Only the room number, request type, note and time are stored.</p>
 
   <button type="submit">Send</button>
 </form>

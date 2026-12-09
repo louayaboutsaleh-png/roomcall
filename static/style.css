@@ -92,3 +92,6 @@ button {
 }
 .sent p { margin: 0.25rem 0; }
 .sent-title { font-weight: 600; }
+
+.hint, .privacy { margin: 0.25rem 0 0; font-size: 0.9rem; color: #555; }
+.privacy { margin-top: 0.75rem; }
