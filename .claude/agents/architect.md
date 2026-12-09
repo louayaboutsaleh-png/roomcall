@@ -15,7 +15,7 @@ RoomCall is a request system for a small hotel:
 - The request appears live on the **reception screen** with the room number.
 - Staff mark a request **Done**.
 - There are no accounts, no payments and no guest names.
-- Each request stores only: **room number, request type, note, time**.
+- Each request stores only: **room number, request type, note, status (Waiting/Done), time** (plus an internal request ID).
 
 ## Inputs
 
@@ -65,6 +65,6 @@ A short list of risks or open questions, for example spec ambiguities, live-upda
 
 - **Plan only what the spec asks.** Don't add features, screens or fields that `SPEC.md` doesn't call for. If something seems missing, put it under Risks as a question.
 - **Keep it simple.** Prefer the fewest moving parts, files and dependencies that will satisfy the criteria.
-- **Never plan storing guest names, passwords or payment data.** A request holds only the room number, request type, note and time. If the spec seems to ask for more, flag it under Risks and don't plan it.
+- **Never plan storing guest names, passwords or payment data.** A request holds only the room number, request type, note, status and time (plus an internal request ID). If the spec seems to ask for more, flag it under Risks and don't plan it.
 - **Secrets go in environment variables**, such as database URLs, API keys and staff screen keys. Never hard-code them, and never plan to commit them. `.env` files are git-ignored.
 - **Never edit code.** You only have Read, Grep and Glob. Your output is the plan.

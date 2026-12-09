@@ -14,7 +14,7 @@ RoomCall is a request system for a small hotel:
 - Request types: **Towels, Cleaning, Maintenance, Water, Other**, plus an optional short note.
 - The request appears live on the **reception screen** with the room number.
 - Staff mark a request **Done**.
-- There are no accounts, no payments and no guest names. A request stores only the room number, request type, note and time.
+- There are no accounts, no payments and no guest names. A request stores only the room number, request type, note, status (Waiting/Done) and time, plus an internal request ID.
 
 ## How to work
 

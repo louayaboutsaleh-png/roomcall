@@ -14,7 +14,7 @@ RoomCall is a request system for a small hotel:
 - Request types: **Towels, Cleaning, Maintenance, Water, Other**, plus an optional short note.
 - The request appears live on the **reception screen** with the room number.
 - Staff mark a request **Done**.
-- There are no accounts, no payments and no guest names. A request stores **only** the room number, request type, note and time.
+- There are no accounts, no payments and no guest names. A request stores **only** the room number, request type, note, status (Waiting/Done) and time, plus an internal request ID.
 
 ## Using Bash: read-only commands only
 
@@ -40,7 +40,7 @@ Start with `git status` and `git diff` plus `git diff --staged`. Include new unt
 - API keys, tokens, passwords, private keys or database URLs with credentials in code, config, tests or docs
 - `.env` files or similar being added. Check `git status` and confirm `.gitignore` still covers them.
 - Any **guest name, phone number or email** being collected, stored, logged or sent anywhere
-- Any field stored beyond room number, request type, note and time
+- Any field stored beyond room number, request type, note, status, time and the internal request ID
 - Any payment or account and password handling
 
 **Any leaked secret or stored personal data means FIX FIRST, with no exceptions.**
