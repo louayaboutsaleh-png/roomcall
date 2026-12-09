@@ -18,3 +18,11 @@ def app(tmp_path):
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture
+def staff_key(monkeypatch):
+    """Set a fake STAFF_KEY for this test only and return it."""
+    value = "test-only-not-a-real-key"
+    monkeypatch.setenv("STAFF_KEY", value)
+    return value

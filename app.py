@@ -1,10 +1,13 @@
 """RoomCall: hotel guests send simple requests; reception sees and closes them."""
+import hmac
 import os
 import re
 import sqlite3
 from datetime import datetime, timezone
 
-from flask import Flask, current_app, g, redirect, render_template, request, url_for
+from flask import (
+    Flask, current_app, g, make_response, redirect, render_template, request, url_for,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -66,6 +69,26 @@ def parse_room(text):
     return room if 1 <= room <= 9999 else None
 
 
+def staff_key_ok(provided):
+    """True only if STAFF_KEY is set and non-empty and `provided` matches it.
+
+    The key is read from the environment on every call; it is never hard-coded.
+    Both sides are compared as UTF-8 bytes so a non-ASCII key cannot crash
+    hmac.compare_digest.
+    """
+    expected = os.environ.get("STAFF_KEY", "")
+    if not expected or not provided:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
+def staff_only(response):
+    """Keep reception pages (and the key in their URL) out of caches and Referer headers."""
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 def create_app(test_config=None):
     """Create the Flask app. Tests pass test_config to use a temporary database."""
     app = Flask(__name__)
@@ -124,6 +147,14 @@ def create_app(test_config=None):
         db.commit()
         # Post/Redirect/Get: reloading the next page does not send the request again.
         return redirect(url_for("room_page", number=room, sent=cur.lastrowid))
+
+    @app.get("/reception")
+    def reception():
+        # Refuse before touching the database: no key, a wrong key, or no
+        # STAFF_KEY on the server all get the same "Access denied" page.
+        if not staff_key_ok(request.args.get("key", "")):
+            return staff_only(make_response(render_template("reception_denied.html"), 403))
+        return staff_only(make_response(render_template("reception.html")))
 
     return app
 
