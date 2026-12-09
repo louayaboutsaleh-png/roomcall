@@ -1,4 +1,5 @@
 """Acceptance tests for the guest page privacy texts (SPEC R2)."""
+import sqlite3
 from html.parser import HTMLParser
 
 PRIVACY_LINE = "Only the room number, request type, note and time are stored."
@@ -155,3 +156,71 @@ def test_A19_note_hint_directly_under_note_box(client):
     bad = client.post("/room/12", data={"type": "Pizza"})
     assert bad.status_code == 400, f"POST Pizza: got {bad.status_code}"
     _check_note_hint(bad.get_data(as_text=True), "POST /room/12 type=Pizza")
+
+
+def test_A5_extra_fields_are_not_stored(app, client):
+    """
+    A5 (R2)
+    Given a guest sends a request whose submission also contains extra fields
+    such as name, phone or email,
+    When the request is saved,
+    Then the stored record contains only room number, type, note, status,
+    time and an internal ID, and none of the extra fields.
+    """
+    # Given: a submission with made-up personal data in extra fields.
+    extras = {
+        "name": "Jane Example",
+        "phone": "+15550100",
+        "email": "jane@example.com",
+    }
+    form = {"type": "Towels", "note": "Two towels please", **extras}
+
+    # When: the guest sends it.
+    resp = client.post("/room/12", data=form)
+    assert resp.status_code in (302, 303), f"POST: got {resp.status_code}"
+
+    # Then: read the database directly.
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute("SELECT * FROM requests").fetchall()
+        assert len(rows) == 1, f"expected 1 row in requests, got {len(rows)}"
+        row = rows[0]
+        assert set(row.keys()) == {
+            "id", "room", "type", "note", "status", "created_at"
+        }, f"requests columns were {sorted(row.keys())}"
+        assert row["room"] == 12
+        assert row["type"] == "Towels"
+        assert row["note"] == "Two towels please"
+        assert row["status"] == "Waiting"
+        assert row["id"] is not None
+        assert row["created_at"]
+
+        # Then: the schema has no name/phone/email-like columns.
+        cols = [r["name"].lower() for r in conn.execute("PRAGMA table_info(requests)")]
+        for bad in ("name", "phone", "email", "mail", "tel"):
+            assert not any(bad in c for c in cols), (
+                f"requests has a {bad!r}-like column: {cols}"
+            )
+
+        # Then: the extra values appear nowhere in any table.
+        tables = [r["name"] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )]
+        for table in tables:
+            for r in conn.execute(f'SELECT * FROM "{table}"'):
+                for value in tuple(r):
+                    text = str(value)
+                    for extra in extras.values():
+                        assert extra not in text, (
+                            f"{extra!r} found in table {table!r}: {text!r}"
+                        )
+    finally:
+        conn.close()
+
+    # Then (also): the follow-up page does not echo the extra values back.
+    page = client.get(resp.headers["Location"])
+    assert page.status_code == 200, f"follow-up page: got {page.status_code}"
+    html = page.get_data(as_text=True)
+    for extra in extras.values():
+        assert extra not in html, f"follow-up page echoes {extra!r}"
