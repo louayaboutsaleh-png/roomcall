@@ -1,0 +1,75 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 18px;
+  line-height: 1.4;
+  color: #1a1a1a;
+  background: #f6f6f4;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1 { font-size: 1.6rem; margin: 0.5rem 0 1rem; }
+
+fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
+legend { font-weight: 600; margin-bottom: 0.5rem; }
+
+.types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Each request type is a large tap target; the radio itself is hidden visually. */
+.type { position: relative; }
+.type input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+.type span {
+  display: block;
+  padding: 16px 8px;
+  text-align: center;
+  background: #fff;
+  border: 2px solid #c9c9c4;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.type input:checked + span {
+  border-color: #1f5fbf;
+  background: #e6eefb;
+  font-weight: 600;
+}
+.type input:focus-visible + span { outline: 3px solid #1f5fbf; outline-offset: 2px; }
+
+label[for="note"] { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+
+textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 2px solid #c9c9c4;
+  border-radius: 8px;
+}
+
+button {
+  display: block;
+  width: 100%;
+  margin-top: 1rem;
+  padding: 14px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: #1f5fbf;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}

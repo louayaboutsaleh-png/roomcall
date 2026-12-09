@@ -1,10 +1,15 @@
 """RoomCall: hotel guests send simple requests; reception sees and closes them."""
 import os
+import re
 import sqlite3
 
-from flask import Flask, current_app, g
+from flask import Flask, current_app, g, render_template
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+REQUEST_TYPES = ["Towels", "Cleaning", "Maintenance", "Water", "Other"]
+NOTE_MAX = 200
+ROOM_PATTERN = re.compile(r"[0-9]{1,4}")
 
 # Privacy (SPEC R2): a request stores only these fields. No names, phones or emails.
 SCHEMA = """
@@ -43,6 +48,14 @@ def close_db(exc=None):
         db.close()
 
 
+def parse_room(text):
+    """Return the room number as an int from 1 to 9999, or None if it is invalid."""
+    if not ROOM_PATTERN.fullmatch(text):
+        return None
+    room = int(text)
+    return room if 1 <= room <= 9999 else None
+
+
 def create_app(test_config=None):
     """Create the Flask app. Tests pass test_config to use a temporary database."""
     app = Flask(__name__)
@@ -52,6 +65,16 @@ def create_app(test_config=None):
 
     init_db(app.config["DATABASE"])
     app.teardown_appcontext(close_db)
+
+    @app.get("/room/<number>")
+    def room_page(number):
+        room = parse_room(number)
+        if room is None:
+            return render_template("invalid_room.html"), 400
+        return render_template(
+            "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX
+        )
+
     return app
 
 

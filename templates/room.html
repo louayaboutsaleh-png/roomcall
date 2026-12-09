@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Room {{ room }} – RoomCall{% endblock %}
+{% block content %}
+<h1>Room {{ room }}</h1>
+<form method="post" action="{{ url_for('room_page', number=room) }}">
+  <fieldset>
+    <legend>What do you need?</legend>
+    <div class="types">
+      {% for t in types %}
+      <label class="type">
+        <input type="radio" name="type" value="{{ t }}" required>
+        <span>{{ t }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <label for="note">Note (optional)</label>
+  <textarea id="note" name="note" maxlength="{{ note_max }}" rows="3"></textarea>
+
+  <button type="submit">Send</button>
+</form>
+{% endblock %}
