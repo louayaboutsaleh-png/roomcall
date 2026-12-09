@@ -10,6 +10,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 REQUEST_TYPES = ["Towels", "Cleaning", "Maintenance", "Water", "Other"]
 NOTE_MAX = 200
+SQLITE_INT_MAX = 2**63 - 1  # largest ID SQLite can store; bigger values would crash the query
 ROOM_PATTERN = re.compile(r"[0-9]{1,4}")
 
 # Privacy (SPEC R2): a request stores only these fields. No names, phones or emails.
@@ -81,9 +82,12 @@ def create_app(test_config=None):
         if room is None:
             return render_template("invalid_room.html"), 400
         # After Send we redirect here with ?sent=<id>; show that request's status.
-        # A missing, non-numeric or unknown ID (or one from another room) is ignored.
+        # A missing, non-numeric, out-of-range or unknown ID (or one from another
+        # room) is ignored.
         sent_id = request.args.get("sent", type=int)
-        sent = get_request(room, sent_id) if sent_id is not None else None
+        sent = None
+        if sent_id is not None and 1 <= sent_id <= SQLITE_INT_MAX:
+            sent = get_request(room, sent_id)
         return render_template(
             "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
             sent=sent,

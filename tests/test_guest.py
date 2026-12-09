@@ -16,6 +16,48 @@ class _InputCollector(HTMLParser):
     handle_startendtag = handle_starttag
 
 
+class _SentBoxParser(HTMLParser):
+    """Extracts the text of every <section class="sent"> confirmation box and
+    the text of the <span id="status"> inside it."""
+
+    def __init__(self):
+        super().__init__()
+        self.boxes = []          # text of each section.sent found
+        self.status_texts = []   # text of each span#status inside a section.sent
+        self._section_depth = 0  # >0 while inside a section.sent
+        self._in_status = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "section":
+            if self._section_depth:
+                self._section_depth += 1
+            elif "sent" in (attrs.get("class") or "").split():
+                self._section_depth = 1
+                self.boxes.append("")
+        elif tag == "span" and self._section_depth and attrs.get("id") == "status":
+            self._in_status = True
+            self.status_texts.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "section" and self._section_depth:
+            self._section_depth -= 1
+        elif tag == "span" and self._in_status:
+            self._in_status = False
+
+    def handle_data(self, data):
+        if self._section_depth:
+            self.boxes[-1] += data
+        if self._in_status:
+            self.status_texts[-1] += data
+
+
+def _sent_box(html):
+    parser = _SentBoxParser()
+    parser.feed(html)
+    return parser
+
+
 def test_A3_room_page_shows_exactly_five_single_choice_types(client):
     """
     A3 (R1)
@@ -120,21 +162,56 @@ def test_A1_towels_send_shows_request_sent_and_waiting(client):
     When I tap "Towels" and Send,
     Then I see "Request sent" and its status "Waiting".
     """
-    # Given: the guest page for room 12 opens, with no confirmation yet.
+    # Given: the guest page for room 12 opens, with no confirmation box yet.
     page = client.get("/room/12")
     assert page.status_code == 200
-    assert "Request sent" not in page.get_data(as_text=True), (
-        "A plain /room/12 must not show 'Request sent'"
-    )
+    before = _sent_box(page.get_data(as_text=True))
+    assert before.boxes == [], "A plain /room/12 must not show a confirmation box"
 
     # When: tap "Towels" and Send, following the redirect back to the page.
     response = client.post(
         "/room/12", data={"type": "Towels"}, follow_redirects=True
     )
 
-    # Then: the page confirms the request, its type and its status "Waiting".
+    # Then: exactly one confirmation box, which itself says "Request sent",
+    # names the type "Towels" and shows the status "Waiting".
     assert response.status_code == 200
-    html = response.get_data(as_text=True)
-    assert "Request sent" in html, "Expected 'Request sent' after Send"
-    assert "Towels" in html, "Expected the request type 'Towels' after Send"
-    assert "Waiting" in html, "Expected the status 'Waiting' after Send"
+    after = _sent_box(response.get_data(as_text=True))
+    assert len(after.boxes) == 1, (
+        f"Expected one section.sent confirmation box, got {len(after.boxes)}"
+    )
+    box = after.boxes[0]
+    assert "Request sent" in box, f"'Request sent' missing from box: {box!r}"
+    assert "Towels" in box, f"'Towels' missing from box: {box!r}"
+    assert "Waiting" in box, f"'Waiting' missing from box: {box!r}"
+    assert [t.strip() for t in after.status_texts] == ["Waiting"], (
+        f"Expected span#status to read exactly 'Waiting', got {after.status_texts!r}"
+    )
+
+
+def test_sent_id_out_of_range_is_ignored(client):
+    """
+    Robustness check (not an acceptance criterion): a ?sent= ID larger than
+    SQLite's 64-bit integer range must be ignored, not crash the page.
+    Previously it reached SQLite and raised OverflowError (HTTP 500).
+    """
+    for huge in ["99999999999999999999", "9223372036854775808"]:
+        response = client.get(f"/room/12?sent={huge}")
+        assert response.status_code == 200, (
+            f"GET /room/12?sent={huge}: got {response.status_code}"
+        )
+        html = response.get_data(as_text=True)
+
+        # The normal request form is shown: the five type options and Send.
+        inputs = _InputCollector()
+        inputs.feed(html)
+        radios = [a for a in inputs.inputs if (a.get("type") or "").lower() == "radio"]
+        assert sorted(r.get("value") for r in radios) == sorted(
+            ["Towels", "Cleaning", "Maintenance", "Water", "Other"]
+        ), f"sent={huge}: normal form not shown"
+        assert "Send" in html, f"sent={huge}: Send button missing"
+
+        # No confirmation box.
+        assert _sent_box(html).boxes == [], (
+            f"sent={huge}: no confirmation box expected"
+        )
