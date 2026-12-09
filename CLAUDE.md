@@ -16,6 +16,10 @@ static/
 tests/
 ```
 
+## Run locally
+- `python -m flask --app app run --port 8000`, then open http://127.0.0.1:8000/room/12
+- Use port 8000: Chrome blocks some ports (such as 5060).
+
 ## Tests
 - pytest, all tests in `tests/`.
 - One test per acceptance criterion, named after its ID: `test_A<n>_...` (e.g. `test_A1_guest_sends_towels`).

@@ -2,8 +2,9 @@
 import os
 import re
 import sqlite3
+from datetime import datetime, timezone
 
-from flask import Flask, current_app, g, render_template
+from flask import Flask, current_app, g, redirect, render_template, request, url_for
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -74,6 +75,38 @@ def create_app(test_config=None):
         return render_template(
             "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX
         )
+
+    @app.post("/room/<number>")
+    def send_request(number):
+        room = parse_room(number)
+        if room is None:
+            return render_template("invalid_room.html"), 400
+
+        # Read only these two fields; anything else in the form (e.g. a name) is ignored.
+        req_type = request.form.get("type", "")
+        # Browsers send line breaks as \r\n; count each as one character, like maxlength does.
+        note = request.form.get("note", "").replace("\r\n", "\n").strip()
+
+        error = None
+        if req_type not in REQUEST_TYPES:
+            error = "Please choose a valid request type."
+        elif len(note) > NOTE_MAX:
+            error = f"Note must be {NOTE_MAX} characters or fewer."
+        if error:
+            return render_template(
+                "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+                error=error,
+            ), 400
+
+        db = get_db()
+        cur = db.execute(
+            "INSERT INTO requests (room, type, note, status, created_at)"
+            " VALUES (?, ?, ?, 'Waiting', ?)",
+            (room, req_type, note, datetime.now(timezone.utc).isoformat()),
+        )
+        db.commit()
+        # Post/Redirect/Get: reloading the next page does not send the request again.
+        return redirect(url_for("room_page", number=room, sent=cur.lastrowid))
 
     return app
 

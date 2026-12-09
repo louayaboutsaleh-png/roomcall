@@ -73,3 +73,11 @@ button {
   border-radius: 10px;
   cursor: pointer;
 }
+
+.error {
+  padding: 10px 12px;
+  color: #8a1c1c;
+  background: #fdecec;
+  border: 2px solid #e3a5a5;
+  border-radius: 8px;
+}
