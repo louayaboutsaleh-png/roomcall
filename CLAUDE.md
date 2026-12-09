@@ -22,7 +22,7 @@ tests/
 - Run with: `python -m pytest -v`
 
 ## Secrets
-- `STAFF_KEY` and `SECRET_KEY` come only from environment variables. Never hard-code them.
+- `STAFF_KEY` comes only from an environment variable. Never hard-code it. Staff open the reception screen with `/reception?key=...`; there are no sessions.
 - Never commit `.env` or `roomcall.db`.
 
 ## Privacy

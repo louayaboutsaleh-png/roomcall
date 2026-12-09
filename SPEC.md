@@ -58,6 +58,8 @@ All pages are responsive and usable on a 375px-wide phone screen.
 
 **A17 (R6)** Given a 375px-wide phone screen and a laptop screen, When reception opens `/reception`, Then the list of requests and the Done buttons are readable and usable on both without horizontal scrolling.
 
+**A18 (R3)** Given `STAFF_KEY` is not set on the server, When anyone opens `/reception`, with or without a key (e.g. `/reception?key=anything`), Then access is refused and no requests are shown.
+
 ## Out of scope
 
 - User accounts or guest logins
