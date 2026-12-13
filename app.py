@@ -127,10 +127,14 @@ def create_app(test_config=None):
         sent = None
         if sent_id is not None and 1 <= sent_id <= SQLITE_INT_MAX:
             sent = get_request(room, sent_id)
-        return render_template(
+        response = make_response(render_template(
             "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
             sent=sent,
-        )
+        ))
+        if sent is not None:
+            # room.js polls this page for the status (A12); never serve a stale copy.
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.post("/room/<number>")
     def send_request(number):

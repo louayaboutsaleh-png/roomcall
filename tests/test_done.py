@@ -1,7 +1,10 @@
-"""Tests for marking a request Done on /reception (SPEC R4: A11)."""
+"""Tests for marking a request Done (SPEC R4: A11, A12)."""
 import re
 import sqlite3
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _statuses(app):
@@ -93,3 +96,79 @@ def test_A11_reception_done_removes_request(app, client, staff_key, monkeypatch)
         resp = client.post("/reception", query_string={"key": staff_key}, data=data)
         _assert_redirects_to_reception(resp, staff_key)
         assert _statuses(app) == after_done
+
+
+def _strip_js_comments(src):
+    """Remove // line comments and /* */ block comments from JS source."""
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def _status_text(body):
+    """Return the text of the #status span, or None if there is no status box."""
+    match = re.search(r'<span id="status">(.*?)</span>', body, flags=re.S)
+    return match.group(1) if match else None
+
+
+def test_A12_guest_sees_done_without_resend(client, staff_key, app):
+    """
+    Given room 12's request was marked done,
+    When the guest looks at /room/12,
+    Then the status shows "Done" (within 3 seconds, without the guest having to resend).
+
+    The test client cannot run JS, so this checks both halves: the room page
+    and script that poll every 3000 ms with a GET and copy only the #status
+    text, and the server response the script fetches, which must show "Done".
+    """
+    note = "Two extra towels please"
+
+    # Given: room 12 sent "Towels" with a note; the guest sees it Waiting.
+    resp = client.post("/room/12", data={"type": "Towels", "note": note})
+    assert resp.status_code == 302
+    sent_id = int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
+
+    resp = client.get("/room/12", query_string={"sent": sent_id})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert _status_text(body) == "Waiting"
+    assert "room.js" in body
+    assert "no-store" in resp.headers.get("Cache-Control", "")
+    assert note not in body
+
+    # The page script polls every 3 seconds with a GET and copies only text.
+    js = _strip_js_comments(
+        (PROJECT_ROOT / "static" / "room.js").read_text(encoding="utf-8")
+    )
+    assert "3000" in js
+    assert "fetch(" in js
+    assert "status" in js
+    assert "textContent" in js
+    assert "innerHTML" not in js
+    assert "reload" not in js
+    assert "post" not in js.lower()
+
+    # Reception marks it Done.
+    resp = client.post(
+        "/reception", query_string={"key": staff_key}, data={"id": str(sent_id)}
+    )
+    assert resp.status_code == 303
+
+    # When: the guest's page polls /room/12 again (no resend).
+    resp = client.get("/room/12", query_string={"sent": sent_id})
+
+    # Then: the status shows exactly "Done" and polling is no longer included.
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert _status_text(body) == "Done"
+    assert "room.js" not in body
+    assert "no-store" in resp.headers.get("Cache-Control", "")
+    assert note not in body
+    # Nothing was resent: still exactly one request, now Done.
+    assert _statuses(app) == {sent_id: (12, "Done")}
+
+    # Another room cannot see this request's status.
+    other = client.get("/room/30", query_string={"sent": sent_id})
+    assert other.status_code == 200
+    other_body = other.get_data(as_text=True)
+    assert 'id="status"' not in other_body
+    assert note not in other_body
