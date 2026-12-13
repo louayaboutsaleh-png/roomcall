@@ -1,0 +1,186 @@
+"""Tests for the responsive layout (SPEC R6: A16, A17).
+
+The Flask test client cannot render pages, so these tests check the HTML the
+server sends and the rules in static/style.css that make the layout fit a
+375px phone and a laptop. Real rendering must still be checked by hand.
+"""
+import re
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CSS_PATH = PROJECT_ROOT / "static" / "style.css"
+
+VIEWPORT_META = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+
+# 375px phone minus 2 x 16px padding on <main>: anything fixed wider than this
+# would force horizontal scrolling.
+PHONE_CONTENT_WIDTH_PX = 343
+
+
+# ---------- helpers ----------
+
+def _css():
+    """style.css with /* comments */ removed."""
+    text = CSS_PATH.read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+
+def _css_rule(css, selector):
+    """Return the combined declarations of every rule whose selector list
+    contains `selector` exactly. Fails clearly if no such rule exists."""
+    bodies = []
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        names = [s.strip() for s in selectors.split(",")]
+        if selector in names:
+            bodies.append(body)
+    assert bodies, f"CSS rule for selector {selector!r} not found in static/style.css"
+    return ";".join(bodies)
+
+
+def _decl(rule_body, prop):
+    """Return the value of `prop` in a rule body (last one wins), or None."""
+    value = None
+    for m in re.finditer(r"(?<![\w-])" + re.escape(prop) + r"\s*:\s*([^;]+)", rule_body):
+        value = m.group(1).strip()
+    return value
+
+
+def _assert_no_wide_fixed_widths(css):
+    """No `width` or `min-width` in px wider than the phone content area.
+    `max-width` is allowed (it only limits, never forces, width)."""
+    too_wide = [
+        m.group(0)
+        for m in re.finditer(r"(?<![\w-])((?:min-)?width)\s*:\s*(\d+(?:\.\d+)?)px", css)
+        if float(m.group(2)) > PHONE_CONTENT_WIDTH_PX
+    ]
+    assert not too_wide, f"Fixed widths wider than {PHONE_CONTENT_WIDTH_PX}px: {too_wide}"
+
+
+def _assert_main_centred_column(css):
+    main = _css_rule(css, "main")
+    assert _decl(main, "max-width") is not None, "main has no max-width"
+    margin = _decl(main, "margin")
+    assert margin is not None and re.fullmatch(r"0(px)?\s+auto", margin), (
+        f"main margin should be '0 auto', got {margin!r}"
+    )
+
+
+def _assert_viewport_ok(body):
+    assert VIEWPORT_META in body
+    assert "user-scalable=no" not in body
+    assert "maximum-scale" not in body
+
+
+def _open_requests_section(body):
+    """Return the HTML of the #open-requests block (up to the reception.js script tag)."""
+    start = body.find('id="open-requests"')
+    assert start != -1, 'id="open-requests" not found in body'
+    end = body.find("reception.js", start)
+    assert end != -1, "reception.js script tag not found after #open-requests"
+    return body[start:end]
+
+
+# ---------- tests ----------
+
+def test_A16_room_page_fits_375px_phone(client):
+    """
+    Given a 375px-wide phone screen,
+    When I open `/room/12`,
+    Then all request buttons, the note field and Send are visible and tappable
+    without horizontal scrolling.
+
+    The test client cannot render, so this checks the HTML and CSS that make
+    the page fit a phone. Real rendering (no horizontal scroll, controls
+    visible and tappable) can only be checked by hand in a browser at 375px
+    and at about 1366px.
+    """
+    # Given: a phone-width screen is set up by the viewport meta tag and CSS.
+    # When: the guest opens /room/12.
+    resp = client.get("/room/12")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    # Then: the page scales to the device width and zoom is not blocked.
+    _assert_viewport_ok(body)
+    assert "style.css" in body
+
+    # All five request buttons, the note field and Send are present.
+    type_labels = re.findall(
+        r'<label class="type">\s*<input type="radio"[^>]*>', body
+    )
+    assert len(type_labels) == 5, f"expected 5 type buttons, found {len(type_labels)}"
+    assert len(re.findall(r'<input type="radio"', body)) == 5
+    assert '<textarea id="note"' in body
+    assert re.search(r'<button type="submit">\s*Send\s*</button>', body)
+
+    # The CSS keeps everything inside the screen width.
+    css = _css()
+    star = _css_rule(css, "*")
+    assert _decl(star, "box-sizing") == "border-box"
+    _assert_main_centred_column(css)
+
+    textarea = _css_rule(css, "textarea")
+    assert _decl(textarea, "width") == "100%"
+    assert _decl(textarea, "resize") == "vertical"
+
+    button = _css_rule(css, "button")
+    assert _decl(button, "width") == "100%"
+
+    types = _css_rule(css, ".types")
+    columns = _decl(types, "grid-template-columns")
+    assert columns is not None and "minmax(0, 1fr)" in columns, (
+        f".types grid-template-columns should use minmax(0, 1fr), got {columns!r}"
+    )
+
+    _assert_no_wide_fixed_widths(css)
+
+    # Text is large enough to read and tap on a phone.
+    font_size = _decl(_css_rule(css, "body"), "font-size")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)px", font_size or "")
+    assert m, f"body font-size should be set in px, got {font_size!r}"
+    assert float(m.group(1)) >= 16
+
+
+def test_A17_reception_fits_phone_and_laptop(client, staff_key):
+    """
+    Given a 375px-wide phone screen and a laptop screen,
+    When reception opens `/reception`,
+    Then the list of requests and the Done buttons are readable and usable on
+    both without horizontal scrolling.
+
+    The test client cannot render, so this checks the HTML and CSS that make
+    the list fit a phone (long notes wrap, full-width buttons, no fixed wide
+    widths) and a laptop (a centred column of limited width). Real rendering
+    (no horizontal scroll, readable, buttons usable) can only be checked by
+    hand in a browser at 375px and at about 1366px.
+    """
+    # Given: an open request with a long unbroken note that could overflow.
+    long_note = "x" * 200
+    resp = client.post("/room/9999", data={"type": "Maintenance", "note": long_note})
+    assert resp.status_code == 302
+
+    # When: reception opens /reception with the staff key.
+    resp = client.get("/reception", query_string={"key": staff_key})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    # Then: the page scales to the device width.
+    _assert_viewport_ok(body)
+
+    # The request, its note and its Done button are in the same list item.
+    section = _open_requests_section(body)
+    items = re.findall(r'<li class="request">(.*?)</li>', section, flags=re.S)
+    matching = [li for li in items if "Room 9999 – Maintenance" in li]
+    assert len(matching) == 1, "Room 9999 – Maintenance not found in #open-requests"
+    item = matching[0]
+    assert re.search(r'class="request-note">\s*' + long_note + r"\s*<", item)
+    assert re.search(r'<button type="submit">\s*Done\s*</button>', item)
+
+    # Phone: long notes wrap, buttons fill the width, nothing is fixed too wide.
+    css = _css()
+    assert _decl(_css_rule(css, ".request-note"), "overflow-wrap") == "anywhere"
+    assert _decl(_css_rule(css, "button"), "width") == "100%"
+    _assert_no_wide_fixed_widths(css)
+
+    # Laptop: content sits in a centred, readable column.
+    _assert_main_centred_column(css)
