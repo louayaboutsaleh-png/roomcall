@@ -10,6 +10,11 @@
     <p class="request-title">Room {{ r.room }} – {{ r.type }}</p>
     {% if r.note %}<p class="request-note">{{ r.note }}</p>{% endif %}
     <p class="request-age">{{ r.age }}</p>
+    {# No action attribute: the form posts to the current URL, so the key never appears in the HTML. #}
+    <form method="post">
+      <input type="hidden" name="id" value="{{ r.id }}">
+      <button type="submit">Done</button>
+    </form>
   </li>
   {% endfor %}
 </ul>

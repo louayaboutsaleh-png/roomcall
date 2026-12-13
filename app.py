@@ -172,18 +172,37 @@ def create_app(test_config=None):
             return staff_only(make_response(render_template("reception_denied.html"), 403))
         # Newest first: AUTOINCREMENT IDs follow insertion order.
         rows = get_db().execute(
-            "SELECT room, type, note, created_at FROM requests"
+            "SELECT id, room, type, note, created_at FROM requests"
             " WHERE status = 'Waiting' ORDER BY id DESC"
         ).fetchall()
         now = datetime.now(timezone.utc)
         open_requests = [
-            {"room": r["room"], "type": r["type"], "note": r["note"],
+            {"id": r["id"], "room": r["room"], "type": r["type"], "note": r["note"],
              "age": time_ago(r["created_at"], now)}
             for r in rows
         ]
         return staff_only(make_response(
             render_template("reception.html", open_requests=open_requests)
         ))
+
+    @app.post("/reception")
+    def mark_done():
+        # Same gate as the GET: check the key before touching the database.
+        key = request.args.get("key", "")
+        if not staff_key_ok(key):
+            return staff_only(make_response(render_template("reception_denied.html"), 403))
+        # A missing, non-numeric, out-of-range, unknown or already-done ID changes nothing.
+        request_id = request.form.get("id", type=int)
+        if request_id is not None and 1 <= request_id <= SQLITE_INT_MAX:
+            db = get_db()
+            # Keep the row: the guest's page still shows its status (A12).
+            db.execute(
+                "UPDATE requests SET status = 'Done' WHERE id = ? AND status = 'Waiting'",
+                (request_id,),
+            )
+            db.commit()
+        # Post/Redirect/Get back to the list; reloading does not post again.
+        return staff_only(redirect(url_for("reception", key=key), code=303))
 
     return app
 
