@@ -83,7 +83,7 @@ The log is built from three sources:
 
 - **`git log`:** all commit hashes.
 - **Saved Claude Code sessions:** M1, R1.5–R2.2, R5, R4.1, R4.2 and R6.
-- **Our own notes:** the spec, the R1–R2 plan, R1.1–R1.4, and R3. Those sessions ran on Abed's computer.
+- **Our own notes:** the spec, the R1–R2 plan, R1.1–R1.4, the R3–R4 plan, and R3.1–R3.3. Those sessions ran on Abed's computer.
 
 Test counts come from re-running `python -m pytest` at each step's commit (13 December 2026). Every run had 0 failures.
 
@@ -174,7 +174,7 @@ Notes on the log:
 - **Guests typing personal data into the note:** we added the hint "Please don't write your name or phone number." under the note box as A19.
 - **Room spam through guessable room URLs:** we accepted the risk for now and recorded it in a "Known risks" section of the spec.
 
-**Staff key in the URL (R3/R4 plan).** The architect flagged that the key in `/reception?key=...` could leak through caches or the Referer header. The reception pages therefore send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and the A6 and A8 tests check these headers.
+**Staff key in the URL (R3/R4 plan).** The architect flagged that the key in `/reception?key=...` could leak through caches or the Referer header. The reception pages therefore send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. The A6 test checks `no-store`, and the A8 test checks both headers.
 
 **Phone layout (R6).** The architect checked the CSS at 375px and found two ways the guest page could scroll sideways:
 - The note box could be dragged wider than the screen. It is now `resize: vertical`.
