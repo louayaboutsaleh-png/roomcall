@@ -220,3 +220,69 @@ def test_time_ago_format():
     assert ago(3600) == "1 h ago"
     assert ago(90000) == "1 d ago"
     assert ago(-30) == "just now"  # future time
+
+
+# --- R3.3: auto-refresh without reload (A8) ---------------------------------
+
+
+def _strip_js_comments(src):
+    """Remove // line comments and /* */ block comments from JS source."""
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def _open_requests_section(body):
+    """Return the HTML of the #open-requests block (up to the reception.js script tag)."""
+    start = body.find('id="open-requests"')
+    assert start != -1, 'id="open-requests" not found in body'
+    end = body.find("reception.js", start)
+    assert end != -1, "reception.js script tag not found after #open-requests"
+    return body[start:end]
+
+
+def test_A8_reception_updates_without_reload(client, staff_key):
+    """
+    Given /reception is open,
+    When a guest sends a new request,
+    Then it appears on the reception screen within 3 seconds without reloading the page.
+
+    The test client cannot run JS, so this checks both halves: the page and
+    script that poll every 3000 ms and swap only #open-requests, and the server
+    response that the script fetches, which must list the new request.
+    """
+    # Given: /reception is open with the right key, and nothing is listed yet.
+    resp = client.get("/reception", query_string={"key": staff_key})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'id="open-requests"' in body
+    assert "reception.js" in body
+    assert "Room 12" not in body
+
+    # The page script polls every 3 seconds and swaps only #open-requests.
+    js = (PROJECT_ROOT / "static" / "reception.js").read_text(encoding="utf-8")
+    assert "3000" in js
+    assert "fetch(" in js
+    assert "open-requests" in js
+    assert "innerHTML" not in js
+    # Only one reload in code (the 403 path); comments are ignored.
+    assert _strip_js_comments(js).count("reload") == 1
+
+    # When: a guest in room 12 sends "Towels" with an HTML-looking note.
+    resp = client.post(
+        "/room/12",
+        data={"type": "Towels", "note": "<img src=x onerror=alert(1)>"},
+    )
+    assert resp.status_code == 302
+
+    # Then: the next poll of /reception returns the request inside #open-requests.
+    resp = client.get("/reception", query_string={"key": staff_key})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    section = _open_requests_section(body)
+    assert "Room 12 – Towels" in section
+    # The note is escaped, never rendered as HTML.
+    assert "&lt;img" in section
+    assert "<img src=x" not in body
+    # The polled page is not cached and does not leak the key via Referer.
+    assert "no-store" in resp.headers.get("Cache-Control", "")
+    assert resp.headers.get("Referrer-Policy") == "no-referrer"

@@ -2,6 +2,7 @@
 {% block title %}Reception – RoomCall{% endblock %}
 {% block content %}
 <h1>Reception</h1>
+<div id="open-requests">
 {% if open_requests %}
 <ul class="requests">
   {% for r in open_requests %}
@@ -15,4 +16,6 @@
 {% else %}
 <p class="empty">No open requests.</p>
 {% endif %}
+</div>
+<script src="{{ url_for('static', filename='reception.js') }}" defer></script>
 {% endblock %}
