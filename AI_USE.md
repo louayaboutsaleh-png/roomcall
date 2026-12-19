@@ -203,10 +203,11 @@ We then checked both pages by hand in headless Edge, at exactly 375px wide and a
 - A print page with QR cards for rooms 1 to 10, two cards per row on A4. Each code opens `https://abed12.pythonanywhere.com/room/<n>`. It is a static file in `docs/` and is not part of the Flask app.
 - The QR codes are drawn in the browser by a small library from cdnjs.cloudflare.com, so nothing was added to `requirements.txt`.
 - Integrity hash check: the script tag has an SRI `sha512` hash. We checked that the hash matches both the downloaded library file and the hash that cdnjs publishes for that version, so the browser refuses a changed file.
+- We made this page after the pilot (below), for real hotel rooms. We tested it by scanning the card for room 2 with a phone.
 - The reviewer gave COMMIT (`3759d05`).
 
 **User pilot (19 December 2026).**
-- 10 people outside the class (family members and relatives) used RoomCall as guests in rooms 101 to 110.
+- 10 people outside the class (family members and relatives) used RoomCall as guests in rooms 101 to 110. Each person got their own room link by WhatsApp, one link per person; the pilot did not use the QR cards.
 - They sent 15 requests from those 10 rooms, and reception marked all 15 Done.
 - The database holds 17 requests from 11 rooms in total. The other 2 came from room 12 on 13 December; they were our own team tests, not pilot users.
 - Feedback: everything worked, and they called the new design "good".
