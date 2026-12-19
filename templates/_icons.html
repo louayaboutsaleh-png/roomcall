@@ -1,0 +1,4 @@
+{# Decorative icon for each request type. Always aria-hidden: the type name is shown as text next to it. #}
+{% macro type_icon(t) -%}
+<span class="type-icon" aria-hidden="true">{{ {"Towels": "🧺", "Cleaning": "🧹", "Maintenance": "🔧", "Water": "💧", "Other": "💬"}.get(t, "🔔") }}</span>
+{%- endmacro %}

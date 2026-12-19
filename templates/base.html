@@ -7,7 +7,18 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <main>
+  <header class="topbar">
+    <div class="topbar-inner {% block wide %}{% endblock %}">
+      <a class="brand" href="{{ url_for('home') }}">
+        <svg class="logo" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M12 3a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 11v4l2 2.5V19H4v-1.5L6 15v-4a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 3zm-2.5 17.5h5a2.5 2.5 0 0 1-5 0z"/>
+        </svg>
+        <span class="brand-name">RoomCall</span>
+      </a>
+      <span class="tagline">Hotel requests in one tap</span>
+    </div>
+  </header>
+  <main class="{{ self.wide() }}">
     {% block content %}{% endblock %}
   </main>
 </body>

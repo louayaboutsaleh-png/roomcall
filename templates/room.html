@@ -1,25 +1,32 @@
 {% extends "base.html" %}
+{% from "_icons.html" import type_icon %}
 {% block title %}Room {{ room }} – RoomCall{% endblock %}
 {% block content %}
-<h1>Room {{ room }}</h1>
+<h1 class="room-heading">Room <span class="room-number">{{ room }}</span></h1>
 {% if sent %}
-<section class="sent" role="status">
-  <p class="sent-title">Request sent</p>
-  <p>{{ sent.type }}. Status: <span id="status">{{ sent.status }}</span></p>
+<section class="sent card" role="status">
+  <svg class="check" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="12" fill="currentColor"/>
+    <path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div>
+    <p class="sent-title">Request sent</p>
+    <p>{{ sent.type }}. Status: <span class="pill pill-{{ sent.status|lower }}"><span id="status">{{ sent.status }}</span></span></p>
+  </div>
 </section>
 {% if sent.status != "Done" %}
 <script src="{{ url_for('static', filename='room.js') }}" defer></script>
 {% endif %}
 {% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<form method="post" action="{{ url_for('room_page', number=room) }}">
+<form class="card" method="post" action="{{ url_for('room_page', number=room) }}">
   <fieldset>
     <legend>What do you need?</legend>
     <div class="types">
       {% for t in types %}
       <label class="type">
         <input type="radio" name="type" value="{{ t }}" required>
-        <span>{{ t }}</span>
+        <span>{{ type_icon(t) }} {{ t }}</span>
       </label>
       {% endfor %}
     </div>

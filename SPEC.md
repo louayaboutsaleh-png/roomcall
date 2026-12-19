@@ -22,6 +22,9 @@ Unknown request types, an empty type, notes over 200 characters and invalid room
 **R6 — Works on phone and laptop**
 All pages are responsive and usable on a 375px-wide phone screen.
 
+**R7 — Home page**
+`/` is a public landing page: the title, a one-line explanation, three short steps (Scan the QR code in your room → Choose what you need → Reception brings it), a "Try it: open Room 12" link to `/room/12`, and a short privacy note. It shows no staff key and no link to `/reception`.
+
 ## Acceptance criteria
 
 **A1 (R1)** Given I open `/room/12`, When I tap "Towels" and Send, Then I see "Request sent" and its status "Waiting".
@@ -61,6 +64,8 @@ All pages are responsive and usable on a 375px-wide phone screen.
 **A18 (R3)** Given `STAFF_KEY` is not set on the server, When anyone opens `/reception`, with or without a key (e.g. `/reception?key=anything`), Then access is refused and no requests are shown.
 
 **A19 (R2)** Given I open `/room/12`, When the page loads, Then I see the hint "Please don't write your name or phone number." directly under the note box.
+
+**A20 (R7)** Given I open `/`, When the page loads, Then I see the title "RoomCall", the three steps and a "Try it: open Room 12" link to `/room/12`, and the page contains no link to `/reception` and no staff key.
 
 ## Known risks
 

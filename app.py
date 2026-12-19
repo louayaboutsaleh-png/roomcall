@@ -115,6 +115,11 @@ def create_app(test_config=None):
     init_db(app.config["DATABASE"])
     app.teardown_appcontext(close_db)
 
+    @app.get("/")
+    def home():
+        # Public landing page (R7). No database access, no staff links.
+        return render_template("home.html")
+
     @app.get("/room/<number>")
     def room_page(number):
         room = parse_room(number)

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}RoomCall – Hotel requests in one tap{% endblock %}
+{% block content %}
+<section class="card hero">
+  <h1>RoomCall</h1>
+  <p class="lead">Need towels, cleaning or a hand with something? Ask reception from your room in one tap.</p>
+
+  <ol class="steps">
+    <li><span class="step-num" aria-hidden="true">1</span> Scan the QR code in your room</li>
+    <li><span class="step-num" aria-hidden="true">2</span> Choose what you need</li>
+    <li><span class="step-num" aria-hidden="true">3</span> Reception brings it</li>
+  </ol>
+
+  <a class="btn" href="{{ url_for('room_page', number=12) }}">Try it: open Room 12</a>
+
+  <p class="small-note">No accounts and no names: we store only the room number, request type, note and time.</p>
+</section>
+{% endblock %}

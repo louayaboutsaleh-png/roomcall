@@ -1,25 +1,36 @@
 {% extends "base.html" %}
+{% from "_icons.html" import type_icon %}
 {% block title %}Reception – RoomCall{% endblock %}
+{% block wide %}wide{% endblock %}
 {% block content %}
 <h1>Reception</h1>
+{# Everything that changes lives inside #open-requests: reception.js swaps only this node. #}
 <div id="open-requests">
 {% if open_requests %}
+<p class="count"><span class="count-num">{{ open_requests|length }}</span> open request{{ "s" if open_requests|length != 1 }}</p>
 <ul class="requests">
   {% for r in open_requests %}
   <li class="request">
-    <p class="request-title">Room {{ r.room }} – {{ r.type }}</p>
-    {% if r.note %}<p class="request-note">{{ r.note }}</p>{% endif %}
-    <p class="request-age">{{ r.age }}</p>
-    {# No action attribute: the form posts to the current URL, so the key never appears in the HTML. #}
-    <form method="post">
-      <input type="hidden" name="id" value="{{ r.id }}">
-      <button type="submit">Done</button>
-    </form>
+    <span class="room-badge" aria-hidden="true">{{ r.room }}</span>
+    <div class="request-body">
+      <p class="request-title">{{ type_icon(r.type) }} Room {{ r.room }} – {{ r.type }}</p>
+      {% if r.note %}<p class="request-note">{{ r.note }}</p>{% endif %}
+      <p class="request-age">{{ r.age }}</p>
+      {# No action attribute: the form posts to the current URL, so the key never appears in the HTML. #}
+      <form method="post">
+        <input type="hidden" name="id" value="{{ r.id }}">
+        <button type="submit">Done</button>
+      </form>
+    </div>
   </li>
   {% endfor %}
 </ul>
 {% else %}
-<p class="empty">No open requests.</p>
+<div class="empty-state card">
+  <span class="empty-icon" aria-hidden="true">☕</span>
+  <p class="empty">No open requests.</p>
+  <p class="empty-sub">All caught up. New requests appear here automatically.</p>
+</div>
 {% endif %}
 </div>
 <script src="{{ url_for('static', filename='reception.js') }}" defer></script>

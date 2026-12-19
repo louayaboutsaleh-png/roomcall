@@ -23,6 +23,8 @@
         var current = document.getElementById("status");
         if (!fresh || !current) { stop(); return; }
         current.textContent = fresh.textContent;
+        // The pill around #status carries the colour (amber Waiting, green Done).
+        current.parentNode.className = fresh.parentNode.className;
         if (fresh.textContent.trim() === "Done") stop();
       })
       .catch(function () { /* network error: keep the status, retry next tick */ })
