@@ -186,3 +186,27 @@ We then checked both pages by hand in headless Edge, at exactly 375px wide and a
 - **Port 5060 blocked by Chrome.** We first ran Flask on port 5060, and Chrome refused to open it because it treats that port as unsafe. We moved to port 8000 and wrote that into `CLAUDE.md` (`3a01f19`).
 - **Word temp file in the repo.** A Word lock file, `docs/~$pitch.md`, from editing the pitch got committed with M1. We removed it and added `~$*` to `.gitignore` (`980c318`).
 - **Login expiry.** Our Claude Code login expired in the middle of step R1.5 (9 December 2026). The first `/login` attempt was interrupted; we logged in again and carried on with the same step.
+
+## 6. M3: redesign, QR cards and user pilot
+
+**Redesign with a new home page (R7, A20).**
+- We asked for a new design: a header on every page, a home page at `/`, a clearer guest page, a success card with a status pill, and reception cards. We asked to limit it to HTML and CSS, plus one small route for the home page. After the rebase (below) it also needed a two-line change in `static/room.js`, so the status pill turns green at Done.
+- As `CLAUDE.md` requires, the architect planned it first. Its plan pointed out that a home page is not in the spec, so we added it as **R7** with acceptance criterion **A20**, and the tester's `test_A20_home_page_explains_and_links_room_12` checks it.
+- The tester ran the suite, and the reviewer gave COMMIT.
+
+**Rebase instead of force-push.**
+- The first push was rejected: Louay had pushed 6 new commits in the meantime (`ed5989f`, `f5eb7ac`, `9babcb8`, `0b0ae17`, `3c564c1`, `be86724`), including the Done button (R4) and the layout tests (R6).
+- We did not force-push, which would have deleted Louay's work. We rebased the redesign onto those commits and fixed the conflicts in the templates and CSS. The Done button from R4 became a big green button in the new design, and Louay's tests stayed unchanged.
+- Because the merged code was different from what the reviewer had approved, we ran the tester and the reviewer again. The tester reported 22 passed with A1 to A20 each covered, and the reviewer gave COMMIT again. Only then did we push (`63c6c3c`).
+
+**Printable QR cards (`docs/qr_cards.html`).**
+- A print page with QR cards for rooms 1 to 10, two cards per row on A4. Each code opens `https://abed12.pythonanywhere.com/room/<n>`. It is a static file in `docs/` and is not part of the Flask app.
+- The QR codes are drawn in the browser by a small library from cdnjs.cloudflare.com, so nothing was added to `requirements.txt`.
+- Integrity hash check: the script tag has an SRI `sha512` hash. We checked that the hash matches both the downloaded library file and the hash that cdnjs publishes for that version, so the browser refuses a changed file.
+- The reviewer gave COMMIT (`3759d05`).
+
+**User pilot (19 December 2026).**
+- 10 people outside the class (family members and relatives) used RoomCall as guests in rooms 101 to 110.
+- They sent 15 requests from those 10 rooms, and reception marked all 15 Done.
+- The database holds 17 requests from 11 rooms in total. The other 2 came from room 12 on 13 December; they were our own team tests, not pilot users.
+- Feedback: everything worked, and they called the new design "good".
