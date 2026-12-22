@@ -23,7 +23,7 @@ Unknown request types, an empty type, notes over 200 characters and invalid room
 All pages are responsive and usable on a 375px-wide phone screen.
 
 **R7 — Home page**
-`/` is a public landing page: the title, a one-line explanation, three short steps (Scan the QR code in your room → Choose what you need → Reception brings it), a "Try it: open Room 12" link to `/room/12`, and a short privacy note. It shows no staff key and no link to `/reception`.
+`/` is a public landing page: the title, a one-line explanation, three short steps (Scan the QR code in your room → Choose what you need → Reception brings it), the text "Scan the QR card in your room to start", and a short privacy note. It shows no staff key, no link to `/reception` and no link to any room page (`/room/...`), so the home page does not lead visitors to a real room's request page (see Known risks).
 
 ## Acceptance criteria
 
@@ -65,7 +65,7 @@ All pages are responsive and usable on a 375px-wide phone screen.
 
 **A19 (R2)** Given I open `/room/12`, When the page loads, Then I see the hint "Please don't write your name or phone number." directly under the note box.
 
-**A20 (R7)** Given I open `/`, When the page loads, Then I see the title "RoomCall", the three steps and a "Try it: open Room 12" link to `/room/12`, and the page contains no link to `/reception` and no staff key.
+**A20 (R7)** Given I open `/`, When the page loads, Then I see the title "RoomCall", the three steps and the text "Scan the QR card in your room to start", and the page contains no link to `/reception`, no link to any `/room/...` page and no staff key.
 
 ## Known risks
 

@@ -25,13 +25,14 @@ class _LinkCollector(HTMLParser):
             self.links[-1][1] += data
 
 
-def test_A20_home_page_explains_and_links_room_12(client, staff_key):
+def test_A20_home_page_explains_and_points_to_qr_card(client, staff_key):
     """
     A20 (R7)
     Given I open /,
     When the page loads,
-    Then I see the title "RoomCall", the three steps and a "Try it: open Room 12"
-    link to /room/12, and the page contains no link to /reception and no staff key.
+    Then I see the title "RoomCall", the three steps and the text "Scan the QR card
+    in your room to start", and the page contains no link to /reception, no link to
+    any /room/... page and no staff key.
     """
     # Given / When: open the home page (a staff key is set on the server).
     response = client.get("/")
@@ -48,11 +49,16 @@ def test_A20_home_page_explains_and_links_room_12(client, staff_key):
     ):
         assert step in html, f"step {step!r} missing"
 
-    # Then: a "Try it: open Room 12" link to /room/12.
+    # Then: the text "Scan the QR card in your room to start".
+    assert "Scan the QR card in your room to start" in html
+
+    # Then: no link to any room page, so a visitor cannot send as a real room.
     parser = _LinkCollector()
     parser.feed(html)
     links = [(href, " ".join(text.split())) for href, text in parser.links]
-    assert ("/room/12", "Try it: open Room 12") in links, f"links were {links}"
+    assert not any("/room/" in href for href, _ in links), f"links were {links}"
+    assert "/room/" not in html
+    assert "Try it" not in html
 
     # Then: no link to /reception and no staff key anywhere on the page.
     assert not any("/reception" in href for href, _ in links), f"links were {links}"
