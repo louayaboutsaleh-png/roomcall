@@ -90,6 +90,9 @@ def test_A16_room_page_fits_375px_phone(client):
     Then all request buttons, the note field and Send are visible and tappable
     without horizontal scrolling.
 
+    Also checks the five rating stars (R9, same page once Done) fit in one
+    row at 375px: 5 x 44px minimum plus gaps inside the card padding.
+
     The test client cannot render, so this checks the HTML and CSS that make
     the page fit a phone. Real rendering (no horizontal scroll, controls
     visible and tappable) can only be checked by hand in a browser at 375px
@@ -134,6 +137,23 @@ def test_A16_room_page_fits_375px_phone(client):
     )
 
     _assert_no_wide_fixed_widths(css)
+
+    # The rating stars (R9) shown on the same page once Done share one row:
+    # 5 x min-width plus 4 gaps must fit inside a card on a 375px phone.
+    stars = _css_rule(css, ".stars")
+    assert _decl(stars, "display") == "flex"
+    gap = re.fullmatch(r"(\d+(?:\.\d+)?)px", _decl(stars, "gap") or "")
+    assert gap, f".stars gap should be set in px, got {_decl(stars, 'gap')!r}"
+    star_btn = _css_rule(css, ".stars button")
+    assert _decl(star_btn, "width") == "auto"
+    min_w = re.fullmatch(r"(\d+(?:\.\d+)?)px", _decl(star_btn, "min-width") or "")
+    assert min_w, f".stars button min-width should be set in px"
+    assert float(min_w.group(1)) >= 44, "star buttons narrower than a 44px tap target"
+    card_pad = re.fullmatch(r"(\d+(?:\.\d+)?)px", _decl(_css_rule(css, ".card"), "padding") or "")
+    assert card_pad, ".card padding should be a single px value"
+    row = 5 * float(min_w.group(1)) + 4 * float(gap.group(1))
+    available = PHONE_CONTENT_WIDTH_PX - 2 * float(card_pad.group(1))
+    assert row <= available, f"star row needs {row}px, only {available}px available at 375px"
 
     # Text is large enough to read and tap on a phone.
     font_size = _decl(_css_rule(css, "body"), "font-size")

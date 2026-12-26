@@ -1,12 +1,18 @@
-"""Acceptance tests for SPEC R9 (rating), server side: A28 and A29.
+"""Acceptance tests for SPEC R9 (rating): A26 and A27 (rating UI), A28 and A29
+(server side), plus one robustness test for the page after a rejected rating.
 
-A26 and A27 (the rating UI) come with step R9.2 and are not tested here.
+SPEC says "with the right code (see R10)"; R10 is not built yet, so these use
+plain /room/12.
 """
+import re
 import sqlite3
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 EXPECTED_COLUMNS = ["id", "room", "type", "note", "status", "created_at", "done_at", "rating"]
 REJECT_MESSAGE = "This request can't be rated."
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+QUESTION = "How was the service?"
 
 
 def _rows(app):
@@ -149,3 +155,172 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
         raw = f.read()
     assert comment.encode() not in raw
     assert name.encode() not in raw
+
+
+# ---------- rating UI helpers (A26, A27) ----------
+
+def _page(client, room, request_id):
+    resp = client.get("/room/%d" % room, query_string={"sent": request_id})
+    assert resp.status_code == 200
+    return resp.get_data(as_text=True)
+
+
+def _rating_block(body):
+    """Return the inner HTML of <div id="rating">, balancing nested <div>s."""
+    marker = '<div id="rating">'
+    assert body.count(marker) == 1, 'expected exactly one <div id="rating"> on the page'
+    start = body.index(marker) + len(marker)
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b[^>]*>", body[start:]):
+        depth += -1 if tag.group(1) else 1
+        if depth == 0:
+            return body[start:start + tag.start()]
+    raise AssertionError("#rating is not closed")
+
+
+def _star_buttons(html):
+    return re.findall(r'<button\b[^>]*\bname="rating"[^>]*>', html)
+
+
+def _star_values(html):
+    return [re.search(r'value="([^"]*)"', b).group(1) for b in _star_buttons(html)]
+
+
+def _poll_url(body):
+    m = re.search(r'<section\b[^>]*\bid="sent"[^>]*>', body)
+    assert m, 'no <section id="sent"> on the page'
+    url = re.search(r'data-poll-url="([^"]*)"', m.group(0))
+    assert url, "#sent has no data-poll-url"
+    return url.group(1).replace("&amp;", "&")
+
+
+def _assert_poll_url_is_room_page(body, room, request_id):
+    loc = urlparse(_poll_url(body))
+    assert loc.path == "/room/%d" % room, "poll URL path is %r" % loc.path
+    assert parse_qs(loc.query) == {"sent": [str(request_id)]}
+
+
+def _strip_js_comments(src):
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def test_A26_rating_offered_only_once_done(app, client, staff_key):
+    """
+    Given my request from room 12 is Waiting or In progress,
+    When I look at my page,
+    Then no rating is offered;
+    and When reception marks it Done,
+    Then within 3 seconds my page asks "How was the service?" with 5 stars.
+
+    The test client cannot run JS, so "within 3 seconds" is checked as: the
+    Waiting/In progress page includes room.js, which polls data-poll-url
+    (this request's room page) every 3000 ms and swaps in the server's
+    #rating block once it sees Done; and the page it fetches then has the
+    question and the 5 stars. Real behaviour in a browser is checked by hand.
+    """
+    # Given: room 12 sent a Towels request; it is Waiting.
+    req_id = _send(client, 12, "Towels", "Two extra towels please")
+
+    # When: I look at my page. Then: no rating is offered.
+    body = _page(client, 12, req_id)
+    assert re.search(r'<span id="status">\s*Waiting\s*</span>', body)
+    assert _rating_block(body).strip() == ""
+    assert _star_buttons(body) == []
+    assert QUESTION not in body
+    assert "room.js" in body
+    _assert_poll_url_is_room_page(body, 12, req_id)
+
+    # Given: reception taps Start -> In progress. Then: still no rating offered.
+    _reception(client, staff_key, req_id, "start")
+    body = _page(client, 12, req_id)
+    assert re.search(r'<span id="status">\s*In progress\s*</span>', body)
+    assert _rating_block(body).strip() == ""
+    assert _star_buttons(body) == []
+    assert QUESTION not in body
+    assert "room.js" in body
+    _assert_poll_url_is_room_page(body, 12, req_id)
+
+    # The script polls data-poll-url every 3 s and swaps #rating without innerHTML.
+    js = _strip_js_comments((PROJECT_ROOT / "static" / "room.js").read_text(encoding="utf-8"))
+    assert "3000" in js
+    assert "data-poll-url" in js
+    assert re.search(r"fetch\(\s*pollUrl\b", js), "room.js does not fetch the poll URL"
+    assert "location.href" not in js
+    assert 'getElementById("rating")' in js
+    assert "replaceWith" in js or "importNode" in js
+    assert "innerHTML" not in js
+    assert "reload" not in js
+    assert "post" not in js.lower()
+
+    # When: reception marks it Done.
+    _reception(client, staff_key, req_id, "done")
+    assert _rows(app) == {req_id: (12, "Done", None)}
+
+    # Then: the page (as fetched by the poll) asks the question with 5 stars, values 1-5.
+    body = _page(client, 12, req_id)
+    block = _rating_block(body)
+    assert QUESTION in block
+    assert _star_values(block) == ["1", "2", "3", "4", "5"]
+    assert _star_values(body) == ["1", "2", "3", "4", "5"], "star buttons outside #rating"
+    for b in _star_buttons(block):
+        assert 'type="submit"' in b
+        assert "disabled" not in b
+    form = re.search(r"<form\b[^>]*>", block)
+    assert form and 'method="post"' in form.group(0)
+    assert 'action="/room/12/rating"' in form.group(0)
+    assert re.search(r'<input type="hidden" name="id" value="%d">' % req_id, block)
+    # Looking at the page stored nothing.
+    assert _rows(app) == {req_id: (12, "Done", None)}
+
+
+def test_A27_fourth_star_stores_4_and_thanks(app, client, staff_key):
+    """
+    Given my request is Done and not yet rated,
+    When I tap the 4th star,
+    Then the rating 4 is stored with that request and the page thanks me and
+    no longer offers stars.
+    """
+    # Given: room 12's request is Done and not yet rated.
+    req_id = _send(client, 12, "Towels")
+    _make_done(client, staff_key, req_id)
+    values = _star_values(_rating_block(_page(client, 12, req_id)))
+    assert len(values) == 5
+    fourth = values[3]
+    assert fourth == "4"
+
+    # When: the guest taps the 4th star (its name/value plus the hidden id).
+    resp = _rate(client, 12, req_id, fourth)
+
+    # Then: 4 is stored with that request and the guest goes back to the room page.
+    _assert_rated_ok(resp, 12, req_id)
+    assert _rows(app) == {req_id: (12, "Done", 4)}
+
+    # The page thanks the guest and no longer offers stars or a rating form.
+    body = _page(client, 12, req_id)
+    block = _rating_block(body)
+    assert "Thank you! You rated the service 4 out of 5." in block
+    assert _star_buttons(body) == []
+    assert QUESTION not in body
+    assert "/rating" not in body
+    assert not re.search(r'<form\b[^>]*class="rating', body)
+
+
+def test_rejected_rating_page_polls_room_page(app, client, staff_key):
+    """
+    Robustness (not an acceptance criterion): a rating posted while the
+    request is In progress is rejected with 400, and the page shown then
+    still polls the room page (/room/12?sent=<id>), not the rating URL.
+    """
+    req_id = _send(client, 12, "Towels")
+    _reception(client, staff_key, req_id, "start")
+
+    resp = _rate(client, 12, req_id, "4")
+
+    _assert_rejected(resp)
+    assert _rows(app) == {req_id: (12, "In progress", None)}
+    body = resp.get_data(as_text=True)
+    assert "room.js" in body
+    _assert_poll_url_is_room_page(body, 12, req_id)
+    assert "/rating" not in _poll_url(body)
+    assert _star_buttons(body) == []

@@ -15,6 +15,7 @@
   --green-text: #145a2a;
   --blue-bg: #dbe8fb;
   --blue-text: #164a99;      /* 6.8:1 on --blue-bg */
+  --star: #a86400;           /* filled star; 4.7:1 on white */
   --error-bg: #fdecec;
   --error-text: #8a1c1c;
   --radius: 14px;
@@ -264,6 +265,36 @@ textarea:focus-visible { border-color: var(--accent); }
 .pill-waiting { color: var(--amber-text); background: var(--amber-bg); }
 .pill-in-progress { color: var(--blue-text); background: var(--blue-bg); }
 .pill-done { color: var(--green-text); background: var(--green-bg); }
+
+/* ---------- Rating (R9) ---------- */
+.rating { margin-bottom: 1rem; }
+.rating fieldset { margin: 0; }
+.stars { display: flex; gap: 8px; }
+/* Five star buttons share one row; 5 x 44px + gaps fits a 375px phone. */
+.stars button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 44px;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 0;
+  font-size: 1.8rem;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--card);
+  border: 2px solid var(--border);
+  box-shadow: none;
+}
+/* Pointing at a star (mouse) or focusing it (keyboard) fills it and the
+   stars before it. Touch screens skip the hover fill, which would stick. */
+@media (hover: hover) {
+  .stars:has(button:hover) button { color: var(--star); }
+  .stars button:hover ~ button { color: var(--muted); }
+}
+.stars:has(button:focus-visible) button { color: var(--star); }
+.stars button:focus-visible ~ button { color: var(--muted); }
+.stars button:hover { background: var(--card); }
+.rating-thanks { margin-bottom: 1rem; font-weight: 700; }
 
 /* ---------- Reception ---------- */
 .count {

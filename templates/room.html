@@ -4,7 +4,10 @@
 {% block content %}
 <h1 class="room-heading">Room <span class="room-number">{{ room }}</span></h1>
 {% if sent %}
-<section class="sent card" role="status">
+{# room.js polls data-poll-url (the plain room page for this request), never
+   location.href, which may be the rating URL after a rejected rating. #}
+<section id="sent" class="sent card" role="status"
+         data-poll-url="{{ url_for('room_page', number=room, sent=sent.id) }}">
   <svg class="check" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" focusable="false">
     <circle cx="12" cy="12" r="12" fill="currentColor"/>
     <path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -15,6 +18,30 @@
     <p>{{ sent.type }}. Status: <span class="pill pill-{{ sent.status|lower|replace(" ", "-") }}"><span id="status">{{ sent.status }}</span></span></p>
   </div>
 </section>
+{# Rating (R9): offered only once the request is Done, and only until rated.
+   room.js swaps in #rating when it first sees Done; the wrapper stays, so
+   screen readers announce the new stars. #}
+<div class="rating-live" aria-live="polite">
+<div id="rating">
+{% if sent.status == "Done" %}
+  {% if sent.rating %}
+  <p class="rating-thanks card">Thank you! You rated the service {{ sent.rating }} out of 5.</p>
+  {% else %}
+  <form class="rating card" method="post" action="{{ url_for('rate_request', number=room) }}">
+    <fieldset>
+      <legend>How was the service?</legend>
+      <input type="hidden" name="id" value="{{ sent.id }}">
+      <div class="stars">
+        {% for n in range(1, 6) %}
+        <button type="submit" name="rating" value="{{ n }}" aria-label="{{ n }} star{{ 's' if n > 1 }}">★</button>
+        {% endfor %}
+      </div>
+    </fieldset>
+  </form>
+  {% endif %}
+{% endif %}
+</div>
+</div>
 {% if sent.status != "Done" %}
 <script src="{{ url_for('static', filename='room.js') }}" defer></script>
 {% endif %}
