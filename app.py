@@ -561,8 +561,10 @@ def create_app(test_config=None):
         # Same gate as /reception: check the key before touching the database (A36).
         if not staff_key_ok(request.args.get("key", "")):
             return staff_only(make_response(render_template("reception_denied.html"), 403))
+        # Requests sent today in HOTEL_TZ (R11); no auto-refresh.
+        stats = today_stats(get_db(), datetime.now(timezone.utc))
         return staff_only(make_response(render_template(
-            "manager.html", types=REQUEST_TYPES, stats=None,
+            "manager.html", types=REQUEST_TYPES, stats=stats,
         )))
 
     @app.get("/manager/qr")

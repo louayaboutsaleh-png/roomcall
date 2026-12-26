@@ -3,34 +3,34 @@
 {% block wide %}wide{% endblock %}
 {% block content %}
 <h1>Today at a glance</h1>
-{# Staff only (R11). Requests sent today; no auto-refresh. Until the numbers
-   are filled in, every slot shows "—". #}
+{# Staff only (R11). Requests sent today in the hotel's timezone, from
+   today_stats(); "—" means there is nothing to show. No auto-refresh. #}
 <section class="card stats" aria-labelledby="stats-heading">
   <h2 id="stats-heading" class="stats-heading">Requests sent today</h2>
   <dl class="stats-list">
     <div class="stat">
       <dt>Requests</dt>
-      <dd id="stat-total">{{ stats.total if stats else "—" }}</dd>
+      <dd id="stat-total">{{ stats.total }}</dd>
     </div>
     <div class="stat">
       <dt>Most requested</dt>
-      <dd id="stat-top">{{ stats.top if stats else "—" }}</dd>
+      <dd id="stat-top">{{ stats.top }}</dd>
     </div>
     <div class="stat">
       <dt>Average time to Done</dt>
-      <dd id="stat-avg-time">{{ stats.avg_time if stats else "—" }}</dd>
+      <dd id="stat-avg-time">{{ stats.avg_time }}</dd>
     </div>
     <div class="stat">
       <dt>Average rating</dt>
-      <dd id="stat-avg-rating">{{ stats.avg_rating if stats else "—" }}</dd>
+      <dd id="stat-avg-rating">{{ stats.avg_rating }}</dd>
     </div>
   </dl>
   <h2 class="stats-heading">Requests per type</h2>
   <ul class="type-counts">
     {% for t in types %}
-    <li><span>{{ t }}</span> <span class="type-count">{{ stats.counts[t] if stats else "—" }}</span></li>
+    <li><span>{{ t }}</span> <span class="type-count">{{ stats.counts[t] }}</span></li>
     {% endfor %}
   </ul>
-  <p class="stats-tz">Times in {{ stats.tz if stats else "—" }}.</p>
+  <p class="stats-tz">Timezone: {{ stats.tz }}. Reload the page to update the numbers.</p>
 </section>
 {% endblock %}

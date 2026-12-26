@@ -2,15 +2,19 @@
 
 These call app.today_stats(db, now) directly on a fresh v2 database built with
 app.init_db, with rows inserted by hand at fixed times and a fixed `now`.
-Route-level checks for /manager are added to these same tests in R11.3.
+Route-level checks for /manager (R11.3) are in these same tests: rows are
+inserted into the app's test database (app.config["DATABASE"]) and the route's
+clock is frozen at the same fixed NOW by monkeypatching app.datetime.
 
 Times are stored like the app stores them: datetime(..., tzinfo=UTC).isoformat().
 """
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 
 import pytest
 
+import app as app_module
 from app import init_db, today_stats
 
 UTC = timezone.utc
@@ -58,7 +62,88 @@ def _done(db, req_type, created_at, after, rating=None, room=101):
          rating=rating, room=room)
 
 
-def test_A37_today_counts_and_most_requested_type(make_db, monkeypatch):
+class _FrozenDatetime(datetime):
+    """datetime whose now() always returns the fixed NOW (in the zone asked for)."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz is None else NOW.astimezone(tz)
+
+
+class _ManagerPage(HTMLParser):
+    """Collect the stat values by id, the per-type list and the timezone line."""
+
+    STAT_IDS = ("stat-total", "stat-top", "stat-avg-time", "stat-avg-rating")
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stats = {}
+        self.types = []   # [(type name, count text)] in page order
+        self.tz_text = None
+        self._capture = None  # ("stat", id) / ("tz",) / ("li-name",) / ("li-count",)
+        self._buf = ""
+        self._in_type_list = False
+        self._li_spans = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = (attrs.get("class") or "").split()
+        if attrs.get("id") in self.STAT_IDS:
+            self._capture, self._buf = ("stat", attrs["id"]), ""
+        elif tag == "p" and "stats-tz" in classes:
+            self._capture, self._buf = ("tz",), ""
+        elif tag == "ul" and "type-counts" in classes:
+            self._in_type_list = True
+        elif self._in_type_list and tag == "li":
+            self._li_spans = []
+        elif self._in_type_list and tag == "span" and self._li_spans is not None:
+            self._capture, self._buf = ("span", "type-count" in classes), ""
+
+    def handle_endtag(self, tag):
+        if self._capture and self._capture[0] == "stat" and tag in ("dd", "div", "span", "p"):
+            self.stats[self._capture[1]] = self._buf.strip()
+            self._capture = None
+        elif self._capture == ("tz",) and tag == "p":
+            self.tz_text = self._buf.strip()
+            self._capture = None
+        elif self._capture and self._capture[0] == "span" and tag == "span":
+            self._li_spans.append((self._capture[1], self._buf.strip()))
+            self._capture = None
+        elif self._in_type_list and tag == "li" and self._li_spans is not None:
+            names = [t for is_count, t in self._li_spans if not is_count]
+            counts = [t for is_count, t in self._li_spans if is_count]
+            self.types.append((names[0] if names else None, counts[0] if counts else None))
+            self._li_spans = None
+        elif tag == "ul" and self._in_type_list:
+            self._in_type_list = False
+
+    def handle_data(self, data):
+        if self._capture:
+            self._buf += data
+
+
+def _freeze_route_clock(monkeypatch):
+    """Make the /manager route's datetime.now(timezone.utc) return the fixed NOW."""
+    monkeypatch.setattr(app_module, "datetime", _FrozenDatetime)
+
+
+def _app_db(app):
+    """Open the app's own test database (already created by create_app)."""
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _open_manager(client, key):
+    """GET /manager with the key; return (response, parsed page)."""
+    resp = client.get(f"/manager?key={key}")
+    page = _ManagerPage()
+    page.feed(resp.get_data(as_text=True))
+    page.close()
+    return resp, page
+
+
+def test_A37_today_counts_and_most_requested_type(make_db, monkeypatch, app, client, staff_key):
     """A37 (R11)
     Given today rooms sent 3 "Towels", 1 "Water" and 1 "Cleaning", and yesterday 2 "Water",
     When staff open /manager with the right key,
@@ -128,8 +213,37 @@ def test_A37_today_counts_and_most_requested_type(make_db, monkeypatch):
     assert stats["counts"]["Other"] == 2
     assert stats["counts"]["Towels"] == 0
 
+    # --- Route: staff open /manager with the right key (clock frozen at NOW) ---
+    _freeze_route_clock(monkeypatch)
+    conn = _app_db(app)
+    try:
+        for i in range(3):
+            _add(conn, "Towels", TODAY_9AM + timedelta(minutes=i), room=101 + i)
+        _add(conn, "Water", TODAY_9AM + timedelta(minutes=10), room=104)
+        _add(conn, "Cleaning", TODAY_9AM + timedelta(minutes=20), room=105)
+        _add(conn, "Water", YESTERDAY_9AM, room=106)
+        _add(conn, "Water", YESTERDAY_9AM + timedelta(hours=1), room=107)
+    finally:
+        conn.close()
 
-def test_A38_average_time_sent_to_done(make_db, monkeypatch):
+    expected_counts = [("Towels", "3"), ("Cleaning", "1"), ("Maintenance", "0"),
+                       ("Water", "1"), ("Other", "0")]
+    for tz_env, tz_name in ((None, "UTC"), ("Asia/Beirut", "Asia/Beirut")):
+        if tz_env is None:
+            monkeypatch.delenv("HOTEL_TZ", raising=False)
+        else:
+            monkeypatch.setenv("HOTEL_TZ", tz_env)
+        resp, page = _open_manager(client, staff_key)
+        assert resp.status_code == 200, f"HOTEL_TZ={tz_env}: status {resp.status_code}"
+        assert page.stats.get("stat-total") == "5", f"HOTEL_TZ={tz_env}: {page.stats}"
+        assert page.stats.get("stat-top") == "Towels", f"HOTEL_TZ={tz_env}: {page.stats}"
+        assert page.types == expected_counts, f"HOTEL_TZ={tz_env}: {page.types}"
+        assert page.tz_text is not None and page.tz_text.startswith(f"Timezone: {tz_name}."), (
+            f"HOTEL_TZ={tz_env}: timezone line was {page.tz_text!r}"
+        )
+
+
+def test_A38_average_time_sent_to_done(make_db, monkeypatch, app, client, staff_key, tmp_path):
     """A38 (R11)
     Given today two requests were marked Done 4 and 6 minutes after they were sent,
     and one other request is still open,
@@ -173,8 +287,21 @@ def test_A38_average_time_sent_to_done(make_db, monkeypatch):
     _add(db, "Water", TODAY_9AM)
     assert today_stats(db, NOW)["avg_time"] == NO_VALUE
 
+    # --- Route: staff open /manager (clock frozen at NOW) ---
+    _freeze_route_clock(monkeypatch)
+    conn = _app_db(app)
+    try:
+        _done(conn, "Towels", TODAY_9AM, timedelta(minutes=4), room=101)
+        _done(conn, "Water", TODAY_9AM + timedelta(minutes=30), timedelta(minutes=6), room=102)
+        _add(conn, "Cleaning", TODAY_9AM + timedelta(minutes=40), status="Waiting", room=103)
+    finally:
+        conn.close()
+    resp, page = _open_manager(client, staff_key)
+    assert resp.status_code == 200
+    assert page.stats.get("stat-avg-time") == "5 min", page.stats
 
-def test_A39_average_rating_and_empty_day(make_db, monkeypatch):
+
+def test_A39_average_rating_and_empty_day(make_db, monkeypatch, app, client, staff_key, tmp_path):
     """A39 (R11)
     Given today's Done requests were rated 5, 4 and 3 and one is not rated,
     When staff open /manager,
@@ -207,3 +334,40 @@ def test_A39_average_rating_and_empty_day(make_db, monkeypatch):
     assert stats["avg_time"] == NO_VALUE
     assert stats["avg_rating"] == NO_VALUE
     assert list(stats["counts"].items()) == [(t, 0) for t in ALL_TYPES]
+
+    # --- Route: ratings 5, 4, 3 plus one unrated -> page shows "4.0" ---
+    _freeze_route_clock(monkeypatch)
+    conn = _app_db(app)
+    try:
+        _done(conn, "Towels", TODAY_9AM, timedelta(minutes=5), rating=5, room=101)
+        _done(conn, "Water", TODAY_9AM, timedelta(minutes=5), rating=4, room=102)
+        _done(conn, "Cleaning", TODAY_9AM, timedelta(minutes=5), rating=3, room=103)
+        _done(conn, "Other", TODAY_9AM, timedelta(minutes=5), rating=None, room=104)
+        _done(conn, "Towels", YESTERDAY_9AM, timedelta(minutes=5), rating=1, room=105)
+    finally:
+        conn.close()
+    resp, page = _open_manager(client, staff_key)
+    assert resp.status_code == 200
+    assert page.stats.get("stat-avg-rating") == "4.0", page.stats
+
+    # --- Route: empty database, then only yesterday's rows -> 0 and "—", status 200 ---
+    expected_zero = [(t, "0") for t in ALL_TYPES]
+    empty_app = app_module.create_app({"TESTING": True, "DATABASE": str(tmp_path / "empty_route.db")})
+    empty_client = empty_app.test_client()
+    for label in ("empty database", "only yesterday's rows"):
+        if label == "only yesterday's rows":
+            conn = _app_db(empty_app)
+            try:
+                _done(conn, "Water", YESTERDAY_9AM, timedelta(minutes=3), rating=5, room=201)
+                _add(conn, "Towels", YESTERDAY_9AM + timedelta(hours=2), room=202)
+            finally:
+                conn.close()
+        resp, page = _open_manager(empty_client, staff_key)
+        assert resp.status_code == 200, f"{label}: status {resp.status_code}"
+        assert page.stats == {
+            "stat-total": "0",
+            "stat-top": NO_VALUE,
+            "stat-avg-time": NO_VALUE,
+            "stat-avg-rating": NO_VALUE,
+        }, f"{label}: {page.stats}"
+        assert page.types == expected_zero, f"{label}: {page.types}"

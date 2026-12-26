@@ -27,8 +27,8 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | Done (`5cdf1e3`) |
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
 | R11.1 | `/manager` gate and page skeleton | A36 | Done (`5349fff`) |
-| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | Done |
-| R11.3 | Show the stats on `/manager` | A37, A38, A39 | **Next** |
+| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | Done (`92b4d2a`) |
+| R11.3 | Show the stats on `/manager` | A37, A38, A39 | Done |
 
 Each step follows the CLAUDE.md workflow: build, run the tester agent, run the
 reviewer agent, and commit and push only on a COMMIT verdict.
@@ -249,10 +249,10 @@ unknown `HOTEL_TZ` (the page shows the name, so a wrong value shows up as
 "UTC"); `today_bounds()` gives the UTC bounds; the average time is the mean in
 seconds, then rounded down. `tzdata==2026.6` is in `requirements.txt`.
 
-**R11.3 Show the stats on `/manager`** — To do.
+**R11.3 Show the stats on `/manager`** — Done.
 Render `today_stats(get_db(), datetime.now(timezone.utc))` as a simple
 responsive list with the timezone shown; no auto-refresh. Route-level tests
-for A37 and A39 (an empty database shows 0 and "—" with status 200).
+for A37, A38 and A39 (an empty database shows 0 and "—" with status 200).
 
 ## Open issues for R10.4
 
