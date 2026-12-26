@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Scan the QR card – RoomCall{% endblock %}
+{% block content %}
+{# Shown for a room link without the right code (R10). No form, no room data. #}
+<section class="card notice">
+  <h1>Please scan the QR card in your room</h1>
+  <p>To send a request, scan the QR card in your room with your phone's camera. This link is missing its room code or the code is not valid.</p>
+</section>
+{% endblock %}

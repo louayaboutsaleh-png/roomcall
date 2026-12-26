@@ -2,13 +2,16 @@
 (server side), plus one robustness test for the page after a rejected rating.
 
 Guest-side requests use room links with the right code (see R10), built by
-the room_url fixture. Redirect and poll URL checks still expect the plain
-/room/<n>?sent=<id> form the app gives today.
+the room_url fixture. Redirects, poll URLs and the rating form action must
+carry the room's right code: /room/<n>?code=<code>&sent=<id> and
+/room/<n>/rating?code=<code>.
 """
 import re
 import sqlite3
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+from app import room_code
 
 EXPECTED_COLUMNS = ["id", "room", "type", "note", "status", "created_at", "done_at", "rating"]
 REJECT_MESSAGE = "This request can't be rated."
@@ -55,7 +58,9 @@ def _assert_rated_ok(resp, room, request_id):
     assert resp.status_code == 303
     loc = urlparse(resp.headers["Location"])
     assert loc.path == "/room/%d" % room
-    assert parse_qs(loc.query) == {"sent": [str(request_id)]}
+    assert parse_qs(loc.query, keep_blank_values=True) == {
+        "code": [room_code(room)], "sent": [str(request_id)],
+    }
 
 
 def _assert_rejected(resp):
@@ -200,7 +205,9 @@ def _poll_url(body):
 def _assert_poll_url_is_room_page(body, room, request_id):
     loc = urlparse(_poll_url(body))
     assert loc.path == "/room/%d" % room, "poll URL path is %r" % loc.path
-    assert parse_qs(loc.query) == {"sent": [str(request_id)]}
+    assert parse_qs(loc.query, keep_blank_values=True) == {
+        "code": [room_code(room)], "sent": [str(request_id)],
+    }
 
 
 def _strip_js_comments(src):
@@ -271,7 +278,11 @@ def test_A26_rating_offered_only_once_done(app, client, staff_key, room_url):
         assert "disabled" not in b
     form = re.search(r"<form\b[^>]*>", block)
     assert form and 'method="post"' in form.group(0)
-    assert 'action="/room/12/rating"' in form.group(0)
+    action = re.search(r'action="([^"]*)"', form.group(0))
+    assert action, "rating form has no action"
+    action_url = urlparse(action.group(1).replace("&amp;", "&"))
+    assert action_url.path == "/room/12/rating"
+    assert parse_qs(action_url.query, keep_blank_values=True) == {"code": [room_code(12)]}
     assert re.search(r'<input type="hidden" name="id" value="%d">' % req_id, block)
     # Looking at the page stored nothing.
     assert _rows(app) == {req_id: (12, "Done", None)}
@@ -313,7 +324,7 @@ def test_rejected_rating_page_polls_room_page(app, client, staff_key, room_url):
     """
     Robustness (not an acceptance criterion): a rating posted while the
     request is In progress is rejected with 400, and the page shown then
-    still polls the room page (/room/12?sent=<id>), not the rating URL.
+    still polls the room page (/room/12?code=<code>&sent=<id>), not the rating URL.
     """
     req_id = _send(client, room_url, 12, "Towels")
     _reception(client, staff_key, req_id, "start")

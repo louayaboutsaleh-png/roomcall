@@ -296,6 +296,17 @@ def staff_only(response):
     return response
 
 
+def guest_only(response):
+    """Keep the room code in a guest page's URL out of Referer headers (R10)."""
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def scan_qr_card():
+    """The page for a room link without the right code: no form, nothing saved (A31, A32)."""
+    return guest_only(make_response(render_template("scan_qr.html"), 403))
+
+
 def create_app(test_config=None):
     """Create the Flask app. Tests pass test_config to use a temporary database."""
     app = Flask(__name__)
@@ -313,9 +324,13 @@ def create_app(test_config=None):
 
     @app.get("/room/<number>")
     def room_page(number):
+        # Room number first (A15), then the room's secret code (R10).
         room = parse_room(number)
         if room is None:
             return render_template("invalid_room.html"), 400
+        code = request.args.get("code", "")
+        if not room_code_ok(room, code):
+            return scan_qr_card()
         # After Send we redirect here with ?sent=<id>; show that request's status.
         # A missing, non-numeric, out-of-range or unknown ID (or one from another
         # room) is ignored.
@@ -324,13 +339,13 @@ def create_app(test_config=None):
         if sent_id is not None and 1 <= sent_id <= SQLITE_INT_MAX:
             sent = get_request(room, sent_id)
         response = make_response(render_template(
-            "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+            "room.html", room=room, code=code, types=REQUEST_TYPES, note_max=NOTE_MAX,
             sent=sent,
         ))
         if sent is not None:
             # room.js polls this page for the status (A12); never serve a stale copy.
             response.headers["Cache-Control"] = "no-store"
-        return response
+        return guest_only(response)
 
     @app.post("/room/<number>/rating")
     def rate_request(number):
@@ -338,6 +353,8 @@ def create_app(test_config=None):
         room = parse_room(number)
         if room is None:
             return render_template("invalid_room.html"), 400
+        # The code is passed on to the room page; this route checks it from R10.4.
+        code = request.args.get("code", "")
         # Read only these two fields; a comment, name or anything else is ignored (A29).
         request_id = request.form.get("id", type=int)
         rating = request.form.get("rating", "")
@@ -356,18 +373,23 @@ def create_app(test_config=None):
             sent = None
             if request_id is not None and 1 <= request_id <= SQLITE_INT_MAX:
                 sent = get_request(room, request_id)
-            return render_template(
-                "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+            return guest_only(make_response(render_template(
+                "room.html", room=room, code=code, types=REQUEST_TYPES, note_max=NOTE_MAX,
                 sent=sent, error="This request can't be rated.",
-            ), 400
+            ), 400))
         # Post/Redirect/Get: the page now shows the thank-you line (A27).
-        return redirect(url_for("room_page", number=room, sent=request_id), code=303)
+        return redirect(url_for("room_page", number=room, code=code, sent=request_id), code=303)
 
     @app.post("/room/<number>")
     def send_request(number):
+        # Room number first (A15), then the code: without the right code
+        # nothing is validated or saved (A31, A32).
         room = parse_room(number)
         if room is None:
             return render_template("invalid_room.html"), 400
+        code = request.args.get("code", "")
+        if not room_code_ok(room, code):
+            return scan_qr_card()
 
         # Read only these two fields; anything else in the form (e.g. a name) is ignored.
         req_type = request.form.get("type", "")
@@ -380,10 +402,10 @@ def create_app(test_config=None):
         elif len(note) > NOTE_MAX:
             error = f"Note must be {NOTE_MAX} characters or fewer."
         if error:
-            return render_template(
-                "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+            return guest_only(make_response(render_template(
+                "room.html", room=room, code=code, types=REQUEST_TYPES, note_max=NOTE_MAX,
                 error=error,
-            ), 400
+            ), 400))
 
         db = get_db()
         cur = db.execute(
@@ -393,7 +415,7 @@ def create_app(test_config=None):
         )
         db.commit()
         # Post/Redirect/Get: reloading the next page does not send the request again.
-        return redirect(url_for("room_page", number=room, sent=cur.lastrowid))
+        return redirect(url_for("room_page", number=room, code=code, sent=cur.lastrowid))
 
     @app.get("/reception")
     def reception():
