@@ -10,7 +10,7 @@ import glob  # noqa: E402
 import hashlib  # noqa: E402
 
 import app as app_module  # noqa: E402
-from app import create_app  # noqa: E402
+from app import create_app, room_code  # noqa: E402
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -71,3 +71,34 @@ def staff_key(monkeypatch):
     value = "test-only-not-a-real-key"
     monkeypatch.setenv("STAFF_KEY", value)
     return value
+
+
+@pytest.fixture(autouse=True)
+def room_secret(monkeypatch):
+    """Set a fake ROOM_SECRET for every test and return it (R10).
+
+    Tests that need it unset call monkeypatch.delenv("ROOM_SECRET").
+    """
+    value = "test-only-not-a-real-room-secret"
+    monkeypatch.setenv("ROOM_SECRET", value)
+    return value
+
+
+@pytest.fixture
+def room_url(room_secret):
+    """Return a function that builds a room link with that room's right code.
+
+    room_url(12) -> "/room/12?code=<code for 12>"
+    room_url(12, sent=5) -> "/room/12?code=<code for 12>&sent=5"
+    room_url(12, "/rating") -> "/room/12/rating?code=<code for 12>"
+    """
+    from urllib.parse import urlencode
+
+    def build(room, suffix="", **params):
+        code = room_code(room)
+        if code is None:
+            raise RuntimeError("room_url() needs ROOM_SECRET; with it unset, pass the URL by hand")
+        query = {"code": code, **params}
+        return f"/room/{room}{suffix}?{urlencode(query)}"
+
+    return build

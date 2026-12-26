@@ -1,4 +1,5 @@
 """RoomCall: hotel guests send simple requests; reception sees and closes them."""
+import hashlib
 import hmac
 import os
 import re
@@ -233,6 +234,36 @@ def time_ago(created_at, now):
     if seconds < 86400:
         return f"{seconds // 3600} h ago"
     return f"{seconds // 86400} d ago"
+
+
+ROOM_CODE_LENGTH = 16  # hex characters = 64 bits; not guessable
+
+
+def room_code(room):
+    """Return the secret code for this room's link, or None if ROOM_SECRET is not set.
+
+    The code is derived from the room number and ROOM_SECRET (an environment
+    variable, never hard-coded or stored), so it is never kept in the database
+    or in Git. Changing ROOM_SECRET changes every room's code (R10).
+    """
+    secret = os.environ.get("ROOM_SECRET", "")
+    if not secret:
+        return None
+    room = int(room)  # "12" and "012" are the same room, so they get the same code
+    digest = hmac.new(secret.encode("utf-8"), f"room:{room}".encode("utf-8"), hashlib.sha256)
+    return digest.hexdigest()[:ROOM_CODE_LENGTH]
+
+
+def room_code_ok(room, provided):
+    """True only if ROOM_SECRET is set and `provided` is this room's code.
+
+    Compared as UTF-8 bytes in constant time, so a non-ASCII value cannot
+    crash hmac.compare_digest.
+    """
+    expected = room_code(room)
+    if expected is None or not provided:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
 def staff_key_ok(provided):
