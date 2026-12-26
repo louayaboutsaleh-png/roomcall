@@ -6,6 +6,7 @@ server sends and the rules in static/style.css that make the layout fit a
 """
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CSS_PATH = PROJECT_ROOT / "static" / "style.css"
@@ -141,6 +142,28 @@ def test_A16_room_page_fits_375px_phone(client):
     assert float(m.group(1)) >= 16
 
 
+def _reception_item(body, title):
+    """Return the one <li class="request"> in #open-requests whose title is `title`."""
+    section = _open_requests_section(body)
+    items = re.findall(r'<li class="request">(.*?)</li>', section, flags=re.S)
+    matching = [li for li in items if title in li]
+    assert len(matching) == 1, f"{title} not found exactly once in #open-requests"
+    return matching[0]
+
+
+def _assert_button_full_width_and_usable(css, selector):
+    """The button inherits the full-width base rule and nothing undoes it."""
+    assert _decl(_css_rule(css, "button"), "width") == "100%"
+    for selectors, rule in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        names = [n.strip() for n in selectors.split(",")]
+        if selector in names or ".request form button" in names:
+            width = _decl(rule, "width")
+            assert width in (None, "100%"), f"{selector} width overridden to {width!r}"
+            for prop, bad in (("display", "none"), ("visibility", "hidden"),
+                              ("pointer-events", "none")):
+                assert _decl(rule, prop) != bad, f"{selector} has {prop}: {bad}"
+
+
 def test_A17_reception_fits_phone_and_laptop(client, staff_key):
     """
     Given a 375px-wide phone screen and a laptop screen,
@@ -153,11 +176,24 @@ def test_A17_reception_fits_phone_and_laptop(client, staff_key):
     widths) and a laptop (a centred column of limited width). Real rendering
     (no horizontal scroll, readable, buttons usable) can only be checked by
     hand in a browser at 375px and at about 1366px.
+
+    Since R8 a Done button only appears on an In progress request, so the
+    request is started first. The Start button of a Waiting request is also
+    checked to be full width and usable.
     """
-    # Given: an open request with a long unbroken note that could overflow.
+    # Given: two open requests with long unbroken notes that could overflow;
+    # room 9999 is started (In progress), room 8888 stays Waiting.
     long_note = "x" * 200
     resp = client.post("/room/9999", data={"type": "Maintenance", "note": long_note})
     assert resp.status_code == 302
+    started_id = int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
+    resp = client.post("/room/8888", data={"type": "Water", "note": long_note})
+    assert resp.status_code == 302
+    resp = client.post(
+        "/reception", query_string={"key": staff_key},
+        data={"id": str(started_id), "action": "start"},
+    )
+    assert resp.status_code == 303
 
     # When: reception opens /reception with the staff key.
     resp = client.get("/reception", query_string={"key": staff_key})
@@ -167,19 +203,24 @@ def test_A17_reception_fits_phone_and_laptop(client, staff_key):
     # Then: the page scales to the device width.
     _assert_viewport_ok(body)
 
-    # The request, its note and its Done button are in the same list item.
-    section = _open_requests_section(body)
-    items = re.findall(r'<li class="request">(.*?)</li>', section, flags=re.S)
-    matching = [li for li in items if "Room 9999 – Maintenance" in li]
-    assert len(matching) == 1, "Room 9999 – Maintenance not found in #open-requests"
-    item = matching[0]
+    # The In progress request, its note and its Done button are in the same list item.
+    item = _reception_item(body, "Room 9999 – Maintenance")
     assert re.search(r'class="request-note">\s*' + long_note + r"\s*<", item)
     assert re.search(r'<button type="submit">\s*Done\s*</button>', item)
+    assert "Start" not in item
 
-    # Phone: long notes wrap, buttons fill the width, nothing is fixed too wide.
+    # The Waiting request has a Start button (submit, not disabled) in its item.
+    waiting = _reception_item(body, "Room 8888 – Water")
+    assert re.search(r'class="request-note">\s*' + long_note + r"\s*<", waiting)
+    start_btn = re.search(r'<button type="submit" class="start">\s*Start\s*</button>', waiting)
+    assert start_btn, "Start button not found for the Waiting request"
+    assert "disabled" not in start_btn.group(0)
+
+    # Phone: long notes wrap, Done and Start fill the width, nothing is fixed too wide.
     css = _css()
     assert _decl(_css_rule(css, ".request-note"), "overflow-wrap") == "anywhere"
-    assert _decl(_css_rule(css, "button"), "width") == "100%"
+    _assert_button_full_width_and_usable(css, ".request form button")
+    _assert_button_full_width_and_usable(css, ".request form button.start")
     _assert_no_wide_fixed_widths(css)
 
     # Laptop: content sits in a centred, readable column.

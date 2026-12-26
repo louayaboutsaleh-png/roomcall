@@ -247,6 +247,16 @@ def staff_key_ok(provided):
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
+# Reception actions (R8): Start moves Waiting to In progress; Done moves
+# In progress to Done and records the time done (used by R11).
+STATUS_UPDATES = {
+    "start": "UPDATE requests SET status = 'In progress'"
+             " WHERE id = :id AND status = 'Waiting'",
+    "done": "UPDATE requests SET status = 'Done', done_at = :now"
+            " WHERE id = :id AND status = 'In progress'",
+}
+
+
 def staff_only(response):
     """Keep reception pages (and the key in their URL) out of caches and Referer headers."""
     response.headers["Cache-Control"] = "no-store"
@@ -330,13 +340,13 @@ def create_app(test_config=None):
             return staff_only(make_response(render_template("reception_denied.html"), 403))
         # Newest first: AUTOINCREMENT IDs follow insertion order.
         rows = get_db().execute(
-            "SELECT id, room, type, note, created_at FROM requests"
-            " WHERE status = 'Waiting' ORDER BY id DESC"
+            "SELECT id, room, type, note, status, created_at FROM requests"
+            " WHERE status IN ('Waiting', 'In progress') ORDER BY id DESC"
         ).fetchall()
         now = datetime.now(timezone.utc)
         open_requests = [
             {"id": r["id"], "room": r["room"], "type": r["type"], "note": r["note"],
-             "age": time_ago(r["created_at"], now)}
+             "status": r["status"], "age": time_ago(r["created_at"], now)}
             for r in rows
         ]
         return staff_only(make_response(
@@ -344,20 +354,22 @@ def create_app(test_config=None):
         ))
 
     @app.post("/reception")
-    def mark_done():
+    def change_status():
         # Same gate as the GET: check the key before touching the database.
         key = request.args.get("key", "")
         if not staff_key_ok(key):
             return staff_only(make_response(render_template("reception_denied.html"), 403))
-        # A missing, non-numeric, out-of-range, unknown or already-done ID changes nothing.
+        # Requests go Waiting -> In progress -> Done (R8). Each UPDATE only
+        # matches a request in the right status, so a skipped or repeated step,
+        # an unknown action, or a missing, non-numeric, out-of-range or unknown
+        # ID changes nothing (A23).
         request_id = request.form.get("id", type=int)
-        if request_id is not None and 1 <= request_id <= SQLITE_INT_MAX:
+        update = STATUS_UPDATES.get(request.form.get("action", ""))
+        if update and request_id is not None and 1 <= request_id <= SQLITE_INT_MAX:
             db = get_db()
             # Keep the row: the guest's page still shows its status (A12).
-            db.execute(
-                "UPDATE requests SET status = 'Done' WHERE id = ? AND status = 'Waiting'",
-                (request_id,),
-            )
+            db.execute(update, {"id": request_id,
+                                "now": datetime.now(timezone.utc).isoformat()})
             db.commit()
         # Post/Redirect/Get back to the list; reloading does not post again.
         return staff_only(redirect(url_for("reception", key=key), code=303))

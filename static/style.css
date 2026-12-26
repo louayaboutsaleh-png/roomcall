@@ -337,6 +337,13 @@ textarea:focus-visible { border-color: var(--accent); }
   box-shadow: 0 2px 6px rgba(29, 122, 58, 0.25);
 }
 .request form button:hover { background: #166030; }
+/* Start (Waiting -> In progress, R8) uses the accent colour; Done stays green. */
+.request form button.start {
+  background: var(--accent);
+  box-shadow: 0 2px 6px rgba(31, 95, 191, 0.25);
+}
+.request form button.start:hover { background: #194f9f; }
+.request-status { font-size: 0.9rem; font-weight: 700; }
 
 .empty-state { text-align: center; padding: 36px 20px; }
 .empty-icon { font-size: 2.5rem; }

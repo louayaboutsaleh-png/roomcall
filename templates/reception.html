@@ -16,10 +16,18 @@
       <p class="request-title">{{ type_icon(r.type) }} Room {{ r.room }} – {{ r.type }}</p>
       {% if r.note %}<p class="request-note">{{ r.note }}</p>{% endif %}
       <p class="request-age">{{ r.age }}</p>
-      {# No action attribute: the form posts to the current URL, so the key never appears in the HTML. #}
+      <p class="request-status">Status: {{ r.status }}</p>
+      {# No action attribute: the form posts to the current URL, so the key never appears in the HTML.
+         Waiting requests get Start; In progress requests get Done (R8). #}
       <form method="post">
         <input type="hidden" name="id" value="{{ r.id }}">
+        {% if r.status == "Waiting" %}
+        <input type="hidden" name="action" value="start">
+        <button type="submit" class="start">Start</button>
+        {% else %}
+        <input type="hidden" name="action" value="done">
         <button type="submit">Done</button>
+        {% endif %}
       </form>
     </div>
   </li>
