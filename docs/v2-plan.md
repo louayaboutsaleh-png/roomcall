@@ -28,7 +28,7 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
 | R11.1 | `/manager` gate and page skeleton | A36 | Done (`5349fff`) |
 | R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | Done (`92b4d2a`) |
-| R11.3 | Show the stats on `/manager` | A37, A38, A39 | Done |
+| R11.3 | Show the stats on `/manager` | A37, A38, A39 | Done (`fdd84cd`) |
 
 Each step follows the CLAUDE.md workflow: build, run the tester agent, run the
 reviewer agent, and commit and push only on a COMMIT verdict.
