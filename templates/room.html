@@ -11,7 +11,8 @@
   </svg>
   <div>
     <p class="sent-title">Request sent</p>
-    <p>{{ sent.type }}. Status: <span class="pill pill-{{ sent.status|lower }}"><span id="status">{{ sent.status }}</span></span></p>
+    {# Pill colour (R8): Waiting amber, In progress blue, Done green. #}
+    <p>{{ sent.type }}. Status: <span class="pill pill-{{ sent.status|lower|replace(" ", "-") }}"><span id="status">{{ sent.status }}</span></span></p>
   </div>
 </section>
 {% if sent.status != "Done" %}

@@ -1,11 +1,12 @@
-"""Tests for the In progress status on reception (SPEC R8: A21, A22, A23).
-
-A24 and A25 (guest page status and colours) belong to step R8.4.
-"""
+"""Tests for the In progress status (SPEC R8: A21, A22, A23, A24, A25)."""
+import colorsys
 import re
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 # ---------- helpers ----------
@@ -57,6 +58,64 @@ def _has_start(item):
 
 def _has_done(item):
     return re.search(r"<button[^>]*>\s*Done\s*</button>", item) is not None
+
+
+def _strip_js_comments(src):
+    """Remove // line comments and /* */ block comments from JS source."""
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def _guest_pill(body):
+    """Return (class attribute of the pill around #status, #status text), or None."""
+    match = re.search(
+        r'<span class="([^"]*)"><span id="status">(.*?)</span></span>', body, flags=re.S
+    )
+    return (match.group(1), match.group(2)) if match else None
+
+
+def _css():
+    src = (PROJECT_ROOT / "static" / "style.css").read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+
+
+def _css_vars(css):
+    """Return {--name: value} for every custom property in :root."""
+    root = re.search(r":root\s*\{(.*?)\}", css, flags=re.S)
+    assert root, "no :root block in style.css"
+    return {m.group(1): m.group(2).strip()
+            for m in re.finditer(r"(--[\w-]+)\s*:\s*([^;]+);", root.group(1))}
+
+
+def _css_rule(css, selector):
+    """Return {property: value} for the rule whose selector is exactly `selector`."""
+    match = re.search(r"(?:^|[}\s])" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert match, "no CSS rule for %s" % selector
+    return {m.group(1).strip(): m.group(2).strip()
+            for m in re.finditer(r"([\w-]+)\s*:\s*([^;]+);?", match.group(1))}
+
+
+def _hex_rgb(value):
+    match = re.fullmatch(r"#([0-9a-fA-F]{6})", value.strip())
+    assert match, "expected a #rrggbb colour, got %r" % value
+    h = match.group(1)
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _hue(rgb):
+    return colorsys.rgb_to_hls(*rgb)[0] * 360
+
+
+def _luminance(rgb):
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a, b):
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
 
 
 # ---------- tests ----------
@@ -151,3 +210,100 @@ def test_A23_skipped_or_backward_steps_are_rejected(app, client, staff_key):
     _post_action(client, staff_key, request_id, "start")
     assert _rows(app) == after_done
     assert _reception_item(client, staff_key, request_id) is None
+
+
+def test_A24_guest_sees_in_progress_without_reload(app, client, staff_key):
+    """
+    Given I sent a request from room 12,
+    When reception taps "Start",
+    Then my page shows the status "In progress" within 3 seconds without reloading.
+
+    SPEC says the room page uses the right code (see R10); R10 is not built
+    yet, so this uses plain /room/12.
+
+    The test client cannot run JS, so this checks both halves: room.js polls
+    every 3000 ms with a GET and copies both the #status text and the pill's
+    className; and the server response it fetches shows "In progress".
+    """
+    # Given: room 12 sent a request; the guest's page shows Waiting and polls.
+    request_id = _send(client, 12, "Towels")
+    resp = client.get("/room/12", query_string={"sent": request_id})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert _guest_pill(body) == ("pill pill-waiting", "Waiting")
+    assert "room.js" in body
+
+    js = _strip_js_comments(
+        (PROJECT_ROOT / "static" / "room.js").read_text(encoding="utf-8")
+    )
+    assert "3000" in js
+    assert "fetch(" in js
+    assert "reload" not in js
+    assert "post" not in js.lower()
+    assert re.search(r"\.textContent\s*=\s*fresh\.textContent", js)
+    assert re.search(
+        r"current\.parentNode\.className\s*=\s*fresh\.parentNode\.className", js
+    ), "room.js does not copy the pill's className"
+
+    # When: reception taps "Start".
+    _post_action(client, staff_key, request_id, "start")
+
+    # Then: the next poll (a GET, no resend) shows "In progress", polling continues,
+    # and the response is not cached.
+    resp = client.get("/room/12", query_string={"sent": request_id})
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert _guest_pill(body) == ("pill pill-in-progress", "In progress")
+    assert "room.js" in body
+    assert "no-store" in resp.headers.get("Cache-Control", "")
+    assert _rows(app) == {request_id: (12, "In progress", None)}
+
+
+def test_A25_status_colours_amber_blue_green(app, client, staff_key):
+    """
+    Given I am on room 12's page after sending a request,
+    When its status is Waiting, In progress or Done,
+    Then the status is shown in amber, blue or green respectively.
+
+    Checks the pill class for each status, that each class's CSS rule uses
+    the amber / blue / green variables, that the blue variables have a hue
+    of roughly 200-240 degrees, and that text-on-background contrast is at
+    least 4.5:1 for all three.
+    """
+    css = _css()
+    variables = _css_vars(css)
+    expected = {
+        "Waiting": ("pill-waiting", "amber"),
+        "In progress": ("pill-in-progress", "blue"),
+        "Done": ("pill-done", "green"),
+    }
+
+    # Given: room 12 sent a request.
+    request_id = _send(client, 12, "Towels")
+
+    for status, action in (("Waiting", None), ("In progress", "start"), ("Done", "done")):
+        # When: its status is Waiting, then In progress, then Done.
+        if action:
+            _post_action(client, staff_key, request_id, action)
+        resp = client.get("/room/12", query_string={"sent": request_id})
+        assert resp.status_code == 200
+
+        # Then: the pill has the matching class ...
+        css_class, colour = expected[status]
+        assert _guest_pill(resp.get_data(as_text=True)) == ("pill " + css_class, status)
+
+        # ... whose rule uses that colour's text and background variables ...
+        rule = _css_rule(css, "." + css_class)
+        assert rule.get("color") == "var(--%s-text)" % colour, (css_class, rule)
+        assert rule.get("background") == "var(--%s-bg)" % colour, (css_class, rule)
+
+        # ... with readable contrast.
+        text = _hex_rgb(variables["--%s-text" % colour])
+        bg = _hex_rgb(variables["--%s-bg" % colour])
+        ratio = _contrast(text, bg)
+        assert ratio >= 4.5, "%s contrast %.2f:1 is below 4.5:1" % (colour, ratio)
+
+    # The blue really is blue.
+    for name in ("--blue-bg", "--blue-text"):
+        hue = _hue(_hex_rgb(variables[name]))
+        assert 200 <= hue <= 240, "%s hue is %.0f degrees, not blue" % (name, hue)

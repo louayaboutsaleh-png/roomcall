@@ -13,6 +13,8 @@
   --green: #1d7a3a;          /* 5.4:1 with white text */
   --green-bg: #dcf3e3;
   --green-text: #145a2a;
+  --blue-bg: #dbe8fb;
+  --blue-text: #164a99;      /* 6.8:1 on --blue-bg */
   --error-bg: #fdecec;
   --error-text: #8a1c1c;
   --radius: 14px;
@@ -260,6 +262,7 @@ textarea:focus-visible { border-color: var(--accent); }
   border-radius: 999px;
 }
 .pill-waiting { color: var(--amber-text); background: var(--amber-bg); }
+.pill-in-progress { color: var(--blue-text); background: var(--blue-bg); }
 .pill-done { color: var(--green-text); background: var(--green-bg); }
 
 /* ---------- Reception ---------- */
