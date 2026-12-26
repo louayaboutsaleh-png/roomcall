@@ -2,7 +2,7 @@
 import sqlite3
 from html.parser import HTMLParser
 
-PRIVACY_LINE = "Only the room number, request type, note and time are stored."
+PRIVACY_LINE = "Only the room number, request type, note, status, time sent, time done and rating are stored."
 NOTE_HINT = "Please don't write your name or phone number."
 
 
@@ -122,7 +122,7 @@ def test_A4_room_page_states_what_is_stored(client):
     Given I open /room/12,
     When the page loads,
     Then I see one line stating that only the room number, request type,
-    note and time are stored.
+    note, status, time sent, time done and rating are stored.
     """
     # Given / When: open the guest page for room 12.
     page = client.get("/room/12")
@@ -165,7 +165,7 @@ def test_A5_extra_fields_are_not_stored(app, client):
     such as name, phone or email,
     When the request is saved,
     Then the stored record contains only room number, type, note, status,
-    time and an internal ID, and none of the extra fields.
+    time sent, time done, rating and an internal ID, and none of the extra fields.
     """
     # Given: a submission with made-up personal data in extra fields.
     extras = {
@@ -187,7 +187,7 @@ def test_A5_extra_fields_are_not_stored(app, client):
         assert len(rows) == 1, f"expected 1 row in requests, got {len(rows)}"
         row = rows[0]
         assert set(row.keys()) == {
-            "id", "room", "type", "note", "status", "created_at"
+            "id", "room", "type", "note", "status", "created_at", "done_at", "rating"
         }, f"requests columns were {sorted(row.keys())}"
         assert row["room"] == 12
         assert row["type"] == "Towels"
@@ -195,6 +195,8 @@ def test_A5_extra_fields_are_not_stored(app, client):
         assert row["status"] == "Waiting"
         assert row["id"] is not None
         assert row["created_at"]
+        assert row["done_at"] is None
+        assert row["rating"] is None
 
         # Then: the schema has no name/phone/email-like columns.
         cols = [r["name"].lower() for r in conn.execute("PRAGMA table_info(requests)")]

@@ -15,7 +15,7 @@ In small hotels, a guest who needs towels, cleaning or a repair has to call rece
 
 The guest scans the QR code in their room, taps a request (Towels, Cleaning, Maintenance, Water or Other) and can add a short note. The request appears live on the reception screen with the room number. Staff mark it **Done**, and the guest sees the status change.
 
-There are no accounts, no payments and no guest names. We store only the room number, request type, note and time.
+There are no accounts, no payments and no guest names. We store only the room number, request type, note, status, time sent, time done and rating.
 
 **Example:**
 > **Given** a guest in room 101 has scanned the room's QR code
@@ -27,5 +27,5 @@ There are no accounts, no payments and no guest names. We store only the room nu
 - **Partner hotel:** _[Hotel name]_ for one week.
 - **Setup:** we place QR cards in 5–10 rooms.
 - **At check-in:** reception tells guests about the QR card and that they can use it for requests.
-- **Consent:** each card has a short notice saying that only the room number, request type, note and time are stored, and that no names are collected.
+- **Consent:** each card has a short notice saying that only the room number, request type, note, status, time sent, time done and rating are stored, and that no names are collected.
 - **Target:** 10 or more different guests sending requests, counted from the request log by room and stay dates.

@@ -17,26 +17,175 @@ SQLITE_INT_MAX = 2**63 - 1  # largest ID SQLite can store; bigger values would c
 ROOM_PATTERN = re.compile(r"[0-9]{1,4}")
 
 # Privacy (SPEC R2): a request stores only these fields. No names, phones or emails.
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS requests (
+# Schema version 2 (PRAGMA user_version = 2). Version 1 had no done_at/rating and
+# only the statuses Waiting and Done; init_db migrates a version 1 database.
+SCHEMA_VERSION = 2
+V1_COLUMNS = ["id", "room", "type", "note", "status", "created_at"]
+V2_COLUMNS = V1_COLUMNS + ["done_at", "rating"]
+TABLE_DEFINITION = """
+(
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     room       INTEGER NOT NULL CHECK (room BETWEEN 1 AND 9999),
     type       TEXT    NOT NULL CHECK (type IN ('Towels', 'Cleaning', 'Maintenance', 'Water', 'Other')),
     note       TEXT    NOT NULL DEFAULT '' CHECK (length(note) <= 200),
-    status     TEXT    NOT NULL DEFAULT 'Waiting' CHECK (status IN ('Waiting', 'Done')),
-    created_at TEXT    NOT NULL  -- UTC, ISO 8601
+    status     TEXT    NOT NULL DEFAULT 'Waiting'
+                       CHECK (status IN ('Waiting', 'In progress', 'Done')),
+    created_at TEXT    NOT NULL,  -- time sent, UTC, ISO 8601
+    done_at    TEXT    CHECK (done_at IS NULL OR status = 'Done'),  -- time done, UTC, ISO 8601
+    rating     INTEGER CHECK (rating IS NULL OR
+                   (typeof(rating) = 'integer' AND rating BETWEEN 1 AND 5 AND status = 'Done'))
 )
 """
 
 
-def init_db(path):
-    """Create the requests table if it does not exist yet."""
-    conn = sqlite3.connect(path)
+class MigrationError(RuntimeError):
+    """The database could not be migrated safely; nothing was changed."""
+
+
+def _user_version(conn):
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _columns(conn, table):
+    return [row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')]
+
+
+def _count(conn, table):
+    return conn.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+
+
+def _verify_copy(conn, n_before):
+    """Check that requests_v2 holds exactly the old rows, unchanged."""
+    if _count(conn, "requests_v2") != n_before:
+        raise MigrationError("row count changed while copying")
+    same = conn.execute(
+        "SELECT count(*) FROM requests o JOIN requests_v2 n USING (id)"
+        " WHERE o.room IS n.room AND o.type IS n.type AND o.note IS n.note"
+        " AND o.status IS n.status AND o.created_at IS n.created_at"
+    ).fetchone()[0]
+    if same != n_before:
+        raise MigrationError("copied rows differ from the old rows")
+
+
+def _has_requests_table(conn):
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'requests'"
+    ).fetchone() is not None
+
+
+V1_SELECT = "SELECT id, room, type, note, status, created_at FROM requests ORDER BY id"
+
+
+def _backup_matches(conn, backup_path):
+    """True if the backup holds exactly the rows the live v1 table holds now."""
+    dst = sqlite3.connect(backup_path)
     try:
-        conn.execute(SCHEMA)
-        conn.commit()
+        return dst.execute(V1_SELECT).fetchall() == conn.execute(V1_SELECT).fetchall()
+    finally:
+        dst.close()
+
+
+def _backup(conn, path):
+    """Copy the whole database next to it before migrating; return the backup path."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = f"{path}.v1-backup-{stamp}"  # covered by roomcall.db* in .gitignore
+    dst = sqlite3.connect(backup_path)
+    try:
+        conn.backup(dst)
+        ok = _count(dst, "requests") == _count(conn, "requests")
+    except BaseException:
+        dst.close()
+        try:
+            os.remove(backup_path)  # never leave a half-written backup that looks good
+        except OSError:
+            pass  # keep the original error visible
+        raise
+    dst.close()
+    if not ok:
+        os.remove(backup_path)
+        raise MigrationError("backup is incomplete")
+    return backup_path
+
+
+def init_db(path):
+    """Create the requests table, or migrate a version 1 table to version 2.
+
+    Safe to run at every startup: it does nothing once the database is at
+    version 2. A version 1 database is backed up just before the write lock
+    (BEGIN IMMEDIATE); under the lock the backup is compared row by row with
+    the live table, then the table is rebuilt in one transaction (SQLite cannot
+    change a CHECK constraint in place). Every old row keeps its ID and values; done_at and
+    rating start empty. If any check fails, the transaction is rolled back and
+    the old table stays untouched.
+    """
+    conn = sqlite3.connect(path, isolation_level=None)  # we run BEGIN/COMMIT ourselves
+    try:
+        if _user_version(conn) >= SCHEMA_VERSION:
+            return
+        # The sqlite3 backup API cannot copy a database while this connection
+        # holds the write lock, so the backup is taken just before; under the
+        # lock it is compared row by row with the live table.
+        backup_path = None
+        if _has_requests_table(conn) and _columns(conn, "requests") == V1_COLUMNS:
+            backup_path = _backup(conn, path)
+        conn.execute("BEGIN IMMEDIATE")  # write lock: a second process waits here
+        try:
+            # Check everything again under the lock: another process may have
+            # created or migrated the table meanwhile.
+            if _user_version(conn) >= SCHEMA_VERSION:
+                conn.execute("ROLLBACK")
+                return
+            if not _has_requests_table(conn):
+                conn.execute("CREATE TABLE requests " + TABLE_DEFINITION)
+            else:
+                if _columns(conn, "requests") != V1_COLUMNS:
+                    raise MigrationError("unexpected requests table; not migrating")
+                if backup_path is None or not _backup_matches(conn, backup_path):
+                    # The table appeared or changed after the backup: change
+                    # nothing now; the next startup takes a fresh backup.
+                    raise MigrationError("database changed during backup; not migrating")
+                _migrate_v1_to_v2(conn)
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:  # SQLite may already have rolled back by itself
+                conn.execute("ROLLBACK")
+            raise
     finally:
         conn.close()
+
+
+def _migrate_v1_to_v2(conn):
+    """Rebuild the version 1 table as version 2, inside the caller's transaction."""
+    n_before = _count(conn, "requests")
+    # 0 if there is no row for requests or its seq is NULL.
+    old_seq = conn.execute(
+        "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'requests'"
+    ).fetchone()[0]
+
+    conn.execute("CREATE TABLE requests_v2 " + TABLE_DEFINITION)
+    # done_at and rating stay NULL: the real done time of old Done requests is unknown.
+    conn.execute(
+        "INSERT INTO requests_v2 (id, room, type, note, status, created_at)"
+        " SELECT id, room, type, note, status, created_at FROM requests ORDER BY id"
+    )
+    _verify_copy(conn, n_before)
+
+    conn.execute("DROP TABLE requests")
+    conn.execute("ALTER TABLE requests_v2 RENAME TO requests")
+    # Keep IDs growing from where they were, so an old ?sent=<id> link never
+    # points at a new request.
+    max_id = conn.execute("SELECT coalesce(max(id), 0) FROM requests").fetchone()[0]
+    conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('requests', 'requests_v2')")
+    conn.execute(
+        "INSERT INTO sqlite_sequence (name, seq) VALUES ('requests', ?)",
+        (max(old_seq, max_id),),
+    )
+
+    if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise MigrationError("integrity check failed")
+    if _count(conn, "requests") != n_before or _columns(conn, "requests") != V2_COLUMNS:
+        raise MigrationError("migrated table is not as expected")
 
 
 def get_db():
