@@ -17,7 +17,8 @@ tests/
 ```
 
 ## Run locally
-- `python -m flask --app app run --port 8000`, then open http://127.0.0.1:8000/room/12
+- Set `STAFF_KEY` and `ROOM_SECRET` in your shell (never in a file in Git), optionally `HOTEL_TZ`.
+- `python -m flask --app app run --port 8000`, then open http://127.0.0.1:8000/manager/qr?key=... and take a room link (with its code) from there.
 - Use port 8000: Chrome blocks some ports (such as 5060).
 
 ## Tests
@@ -27,10 +28,11 @@ tests/
 
 ## Secrets
 - `STAFF_KEY` comes only from an environment variable. Never hard-code it. Staff open the reception screen with `/reception?key=...`; there are no sessions.
+- `ROOM_SECRET` (used to derive the room codes) also comes only from an environment variable. Never hard-code it, and never commit a room code.
 - Never commit `.env` or `roomcall.db`.
 
 ## Privacy
-- Store only: room number, request type, note, status and time (plus an internal request ID).
+- Store only: room number, request type, note, status, time sent, time done and rating (plus an internal request ID).
 - Never store names, phone numbers or email addresses.
 
 ## Workflow
