@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 from datetime import datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import (
@@ -326,6 +327,16 @@ def format_minutes(seconds):
     return "<1 min" if seconds < 60 else f"{int(seconds // 60)} min"
 
 
+def format_rating(total, count):
+    """Average of whole-star ratings with one decimal, halves rounded up (4.25 -> "4.3").
+
+    Decimal keeps the average exact, so a half is never lost to float rounding
+    (float formatting would give "4.2").
+    """
+    average = Decimal(total) / Decimal(count)
+    return str(average.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
 def today_stats(db, now):
     """Numbers for the requests sent today in the hotel's timezone (R11).
 
@@ -356,7 +367,7 @@ def today_stats(db, now):
     avg_time = format_minutes(sum(durations) / len(durations)) if durations else NO_VALUE
 
     ratings = [r["rating"] for r in rows if r["rating"] is not None]
-    avg_rating = f"{sum(ratings) / len(ratings):.1f}" if ratings else NO_VALUE
+    avg_rating = format_rating(sum(ratings), len(ratings)) if ratings else NO_VALUE
 
     return {"total": len(rows), "top": top, "counts": counts,
             "avg_time": avg_time, "avg_rating": avg_rating, "tz": tz_name}

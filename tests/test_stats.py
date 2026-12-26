@@ -309,6 +309,11 @@ def test_A39_average_rating_and_empty_day(make_db, monkeypatch, app, client, sta
     and Given there are no requests today,
     Then the page shows 0 requests and "—" for the most requested type and both
     averages, without an error.
+
+    Rounding check: the average has one decimal with halves rounded up, so
+    ratings 5, 4, 4, 4 (4.25) show "4.3", 23 over 20 ratings (1.15) shows "1.2"
+    and 29 over 20 (1.45) shows "1.5". Plain float formatting gives "4.2",
+    "1.1" and "1.4" for these, so these checks fail on the old code.
     """
     monkeypatch.delenv("HOTEL_TZ", raising=False)
 
@@ -322,6 +327,24 @@ def test_A39_average_rating_and_empty_day(make_db, monkeypatch, app, client, sta
     _done(db, "Towels", YESTERDAY_9AM, timedelta(minutes=5), rating=1, room=105)
 
     assert today_stats(db, NOW)["avg_rating"] == "4.0"
+
+    # --- Halves round up: 5, 4, 4, 4 (average 4.25) -> "4.3" ---
+    db = make_db("half_up.db")
+    for i, rating in enumerate([5, 4, 4, 4]):
+        _done(db, "Towels", TODAY_9AM, timedelta(minutes=5), rating=rating, room=101 + i)
+    assert today_stats(db, NOW)["avg_rating"] == "4.3"
+
+    # --- Cases float rounding gets wrong: 1.15 -> "1.2" and 1.45 -> "1.5" ---
+    # 20 ratings summing to 23: seventeen 1s and three 2s.
+    db = make_db("avg_1_15.db")
+    for i, rating in enumerate([1] * 17 + [2] * 3):
+        _done(db, "Water", TODAY_9AM, timedelta(minutes=5), rating=rating, room=101 + i)
+    assert today_stats(db, NOW)["avg_rating"] == "1.2"
+    # 20 ratings summing to 29: eleven 1s and nine 2s.
+    db = make_db("avg_1_45.db")
+    for i, rating in enumerate([1] * 11 + [2] * 9):
+        _done(db, "Water", TODAY_9AM, timedelta(minutes=5), rating=rating, room=101 + i)
+    assert today_stats(db, NOW)["avg_rating"] == "1.5"
 
     # --- No requests today (but some yesterday) ---
     db = make_db("empty.db")
@@ -349,6 +372,18 @@ def test_A39_average_rating_and_empty_day(make_db, monkeypatch, app, client, sta
     resp, page = _open_manager(client, staff_key)
     assert resp.status_code == 200
     assert page.stats.get("stat-avg-rating") == "4.0", page.stats
+
+    # --- Route: ratings 5, 4, 4, 4 (average 4.25) -> page shows "4.3" ---
+    half_app = app_module.create_app({"TESTING": True, "DATABASE": str(tmp_path / "half_up_route.db")})
+    conn = _app_db(half_app)
+    try:
+        for i, rating in enumerate([5, 4, 4, 4]):
+            _done(conn, "Towels", TODAY_9AM, timedelta(minutes=5), rating=rating, room=101 + i)
+    finally:
+        conn.close()
+    resp, page = _open_manager(half_app.test_client(), staff_key)
+    assert resp.status_code == 200
+    assert page.stats.get("stat-avg-rating") == "4.3", page.stats
 
     # --- Route: empty database, then only yesterday's rows -> 0 and "—", status 200 ---
     expected_zero = [(t, "0") for t in ALL_TYPES]

@@ -62,7 +62,8 @@ reviewer agent, and commit and push only on a COMMIT verdict.
    Cleaning, Maintenance, Water, Other. Counts per type use the same order.
 8. **Smaller choices:** a disallowed Start or Done is a no-op redirect back to
    the list; an average time under one minute shows "<1 min" (whole minutes,
-   rounded down); the average rating has one decimal ("4.0").
+   rounded down); the average rating has one decimal ("4.0"), with halves rounded up
+   ("4.25" shows "4.3").
 
 ## Database migration (v1 → v2)
 
