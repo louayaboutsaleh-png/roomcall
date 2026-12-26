@@ -18,14 +18,14 @@ def _assert_denied(resp):
     assert "Towels" not in body
 
 
-def test_A9_reception_denied_without_right_key(client, staff_key):
+def test_A9_reception_denied_without_right_key(client, staff_key, room_url):
     """
     Given STAFF_KEY is set on the server,
     When someone opens /reception with no key or a wrong key,
     Then access is denied and no requests are shown.
     """
     # Given: STAFF_KEY is set (fixture) and there is a request for room 12.
-    resp = client.post("/room/12", data={"type": "Towels"})
+    resp = client.post(room_url(12), data={"type": "Towels"})
     assert resp.status_code == 302
 
     # When / Then: no key, wrong key, non-ASCII key are all denied.
@@ -37,14 +37,14 @@ def test_A9_reception_denied_without_right_key(client, staff_key):
     assert client.get("/reception", query_string={"key": staff_key}).status_code == 200
 
 
-def test_A18_reception_refused_when_staff_key_not_set(client, monkeypatch):
+def test_A18_reception_refused_when_staff_key_not_set(client, monkeypatch, room_url):
     """
     Given STAFF_KEY is not set on the server,
     When anyone opens /reception, with or without a key (e.g. /reception?key=anything),
     Then access is refused and no requests are shown.
     """
     # Given: a request exists for room 12.
-    assert client.post("/room/12", data={"type": "Towels"}).status_code == 302
+    assert client.post(room_url(12), data={"type": "Towels"}).status_code == 302
 
     # Case 1: STAFF_KEY unset.
     monkeypatch.delenv("STAFF_KEY", raising=False)
@@ -112,14 +112,14 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 import app as app_module  # noqa: E402
 
 
-def test_A6_reception_shows_room_and_type(client, staff_key, app):
+def test_A6_reception_shows_room_and_type(client, staff_key, app, room_url):
     """
     Given room 12 sent "Towels",
     When reception opens /reception with the right key,
     Then it shows "Room 12 – Towels" within 3 seconds.
     """
     # Given: room 12 sent "Towels".
-    resp = client.post("/room/12", data={"type": "Towels"})
+    resp = client.post(room_url(12), data={"type": "Towels"})
     assert resp.status_code == 302
 
     # When: reception opens /reception with the right key.
@@ -145,7 +145,7 @@ def test_A6_reception_shows_room_and_type(client, staff_key, app):
     assert "No open requests." in body
 
 
-def test_A7_reception_newest_first_with_note_and_age(client, staff_key, app):
+def test_A7_reception_newest_first_with_note_and_age(client, staff_key, app, room_url):
     """
     Given room 12 sent "Water" and then room 30 sent "Cleaning",
     When reception views /reception,
@@ -154,10 +154,10 @@ def test_A7_reception_newest_first_with_note_and_age(client, staff_key, app):
     """
     # Given: room 12 sent Water, then room 30 sent Cleaning.
     assert client.post(
-        "/room/12", data={"type": "Water", "note": "Two bottles please"}
+        room_url(12), data={"type": "Water", "note": "Two bottles please"}
     ).status_code == 302
     assert client.post(
-        "/room/30", data={"type": "Cleaning", "note": "<b>after 10</b>"}
+        room_url(30), data={"type": "Cleaning", "note": "<b>after 10</b>"}
     ).status_code == 302
 
     # Backdate so the age labels are predictable.
@@ -240,7 +240,7 @@ def _open_requests_section(body):
     return body[start:end]
 
 
-def test_A8_reception_updates_without_reload(client, staff_key):
+def test_A8_reception_updates_without_reload(client, staff_key, room_url):
     """
     Given /reception is open,
     When a guest sends a new request,
@@ -269,7 +269,7 @@ def test_A8_reception_updates_without_reload(client, staff_key):
 
     # When: a guest in room 12 sends "Towels" with an HTML-looking note.
     resp = client.post(
-        "/room/12",
+        room_url(12),
         data={"type": "Towels", "note": "<img src=x onerror=alert(1)>"},
     )
     assert resp.status_code == 302

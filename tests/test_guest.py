@@ -58,16 +58,16 @@ def _sent_box(html):
     return parser
 
 
-def test_A3_room_page_shows_exactly_five_single_choice_types(client):
+def test_A3_room_page_shows_exactly_five_single_choice_types(client, room_url):
     """
     A3 (R1)
-    Given I am on /room/12,
+    Given I am on /room/12 with the right code (see R10),
     When I look at the request options,
     Then I see exactly the five types Towels, Cleaning, Maintenance, Water and
     Other, and I can select only one at a time.
     """
     # Given / When: open the guest page for room 12 and look at its options.
-    response = client.get("/room/12")
+    response = client.get(room_url(12))
     assert response.status_code == 200
 
     parser = _InputCollector()
@@ -98,19 +98,19 @@ def _all_rows(app):
         conn.close()
 
 
-def test_A2_other_with_note_is_saved_for_room_12(app, client):
+def test_A2_other_with_note_is_saved_for_room_12(app, client, room_url):
     """
     A2 (R1)
-    Given I open /room/12,
+    Given I open /room/12 with the right code (see R10),
     When I choose "Other", type the note "Extra pillow please" and tap Send,
     Then the request is saved for room 12 with type "Other" and that note.
     """
     # Given: the guest page for room 12 opens.
-    assert client.get("/room/12").status_code == 200
+    assert client.get(room_url(12)).status_code == 200
 
     # When: choose "Other", type the note, tap Send.
     response = client.post(
-        "/room/12", data={"type": "Other", "note": "Extra pillow please"}
+        room_url(12), data={"type": "Other", "note": "Extra pillow please"}
     )
     assert response.status_code in (302, 303), (
         f"Expected a redirect after Send, got {response.status_code}"
@@ -129,48 +129,53 @@ def test_A2_other_with_note_is_saved_for_room_12(app, client):
 def test_A15_invalid_room_numbers_are_rejected_and_nothing_saved(app, client):
     """
     A15 (R5)
-    Given I open /room/abc, /room/0, /room/-5 or /room/10000,
+    Given I open /room/abc, /room/0, /room/-5 or /room/10000, with or without
+    a code,
     When the page loads or a request is sent,
     Then I see a clear message such as "Invalid room number" and no request
     can be saved.
+
+    These rooms have no right code (room_url() cannot build one), so "with a
+    code" uses a made-up code of the right shape.
     """
     for room in ["abc", "0", "-5", "10000"]:
-        # Given / When: the page loads.
-        page = client.get(f"/room/{room}")
-        assert page.status_code == 400, f"GET /room/{room}: got {page.status_code}"
-        assert "Invalid room number" in page.get_data(as_text=True), (
-            f"GET /room/{room} did not show 'Invalid room number'"
-        )
+        for url in (f"/room/{room}", f"/room/{room}?code=0123456789abcdef"):
+            # Given / When: the page loads.
+            page = client.get(url)
+            assert page.status_code == 400, f"GET {url}: got {page.status_code}"
+            assert "Invalid room number" in page.get_data(as_text=True), (
+                f"GET {url} did not show 'Invalid room number'"
+            )
 
-        # Given / When: a request with a valid type is sent.
-        sent = client.post(
-            f"/room/{room}", data={"type": "Towels", "note": "Two extra towels please"}
-        )
-        assert sent.status_code == 400, f"POST /room/{room}: got {sent.status_code}"
-        assert "Invalid room number" in sent.get_data(as_text=True), (
-            f"POST /room/{room} did not show 'Invalid room number'"
-        )
+            # Given / When: a request with a valid type is sent.
+            sent = client.post(
+                url, data={"type": "Towels", "note": "Two extra towels please"}
+            )
+            assert sent.status_code == 400, f"POST {url}: got {sent.status_code}"
+            assert "Invalid room number" in sent.get_data(as_text=True), (
+                f"POST {url} did not show 'Invalid room number'"
+            )
 
     # Then: no request was saved.
     assert _all_rows(app) == [], "No request may be saved for an invalid room"
 
 
-def test_A1_towels_send_shows_request_sent_and_waiting(client):
+def test_A1_towels_send_shows_request_sent_and_waiting(client, room_url):
     """
     A1 (R1)
-    Given I open /room/12,
+    Given I open /room/12 with the right code (see R10),
     When I tap "Towels" and Send,
     Then I see "Request sent" and its status "Waiting".
     """
     # Given: the guest page for room 12 opens, with no confirmation box yet.
-    page = client.get("/room/12")
+    page = client.get(room_url(12))
     assert page.status_code == 200
     before = _sent_box(page.get_data(as_text=True))
-    assert before.boxes == [], "A plain /room/12 must not show a confirmation box"
+    assert before.boxes == [], "The room page without ?sent= must not show a confirmation box"
 
     # When: tap "Towels" and Send, following the redirect back to the page.
     response = client.post(
-        "/room/12", data={"type": "Towels"}, follow_redirects=True
+        room_url(12), data={"type": "Towels"}, follow_redirects=True
     )
 
     # Then: exactly one confirmation box, which itself says "Request sent",
@@ -189,16 +194,16 @@ def test_A1_towels_send_shows_request_sent_and_waiting(client):
     )
 
 
-def test_sent_id_out_of_range_is_ignored(client):
+def test_sent_id_out_of_range_is_ignored(client, room_url):
     """
     Robustness check (not an acceptance criterion): a ?sent= ID larger than
     SQLite's 64-bit integer range must be ignored, not crash the page.
     Previously it reached SQLite and raised OverflowError (HTTP 500).
     """
     for huge in ["99999999999999999999", "9223372036854775808"]:
-        response = client.get(f"/room/12?sent={huge}")
+        response = client.get(room_url(12, sent=huge))
         assert response.status_code == 200, (
-            f"GET /room/12?sent={huge}: got {response.status_code}"
+            f"GET room 12 page with sent={huge}: got {response.status_code}"
         )
         html = response.get_data(as_text=True)
 

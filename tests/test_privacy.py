@@ -116,53 +116,53 @@ def _check_note_hint(html, where):
     assert texts[0] == NOTE_HINT, f"{where}: note-hint text was {texts[0]!r}"
 
 
-def test_A4_room_page_states_what_is_stored(client):
+def test_A4_room_page_states_what_is_stored(client, room_url):
     """
     A4 (R2)
-    Given I open /room/12,
+    Given I open /room/12 with the right code (see R10),
     When the page loads,
     Then I see one line stating that only the room number, request type,
     note, status, time sent, time done and rating are stored.
     """
     # Given / When: open the guest page for room 12.
-    page = client.get("/room/12")
+    page = client.get(room_url(12))
     assert page.status_code == 200
 
     # Then: exactly one privacy line with exactly that text.
     _check_privacy_line(page.get_data(as_text=True), "GET /room/12")
 
     # Then (also): the line stays on the error re-render after a bad type.
-    bad = client.post("/room/12", data={"type": "Pizza"})
+    bad = client.post(room_url(12), data={"type": "Pizza"})
     assert bad.status_code == 400, f"POST Pizza: got {bad.status_code}"
     _check_privacy_line(bad.get_data(as_text=True), "POST /room/12 type=Pizza")
 
 
-def test_A19_note_hint_directly_under_note_box(client):
+def test_A19_note_hint_directly_under_note_box(client, room_url):
     """
     A19 (R2)
-    Given I open /room/12,
+    Given I open /room/12 with the right code (see R10),
     When the page loads,
     Then I see the hint "Please don't write your name or phone number."
     directly under the note box.
     """
     # Given / When: open the guest page for room 12.
-    page = client.get("/room/12")
+    page = client.get(room_url(12))
     assert page.status_code == 200
 
     # Then: the hint is the very next element after the note box.
     _check_note_hint(page.get_data(as_text=True), "GET /room/12")
 
     # Then (also): same on the error re-render after a bad type.
-    bad = client.post("/room/12", data={"type": "Pizza"})
+    bad = client.post(room_url(12), data={"type": "Pizza"})
     assert bad.status_code == 400, f"POST Pizza: got {bad.status_code}"
     _check_note_hint(bad.get_data(as_text=True), "POST /room/12 type=Pizza")
 
 
-def test_A5_extra_fields_are_not_stored(app, client):
+def test_A5_extra_fields_are_not_stored(app, client, room_url):
     """
     A5 (R2)
-    Given a guest sends a request whose submission also contains extra fields
-    such as name, phone or email,
+    Given a guest sends a request for room 12 with the right code, and the
+    submission also contains extra fields such as name, phone or email,
     When the request is saved,
     Then the stored record contains only room number, type, note, status,
     time sent, time done, rating and an internal ID, and none of the extra fields.
@@ -176,7 +176,7 @@ def test_A5_extra_fields_are_not_stored(app, client):
     form = {"type": "Towels", "note": "Two towels please", **extras}
 
     # When: the guest sends it.
-    resp = client.post("/room/12", data=form)
+    resp = client.post(room_url(12), data=form)
     assert resp.status_code in (302, 303), f"POST: got {resp.status_code}"
 
     # Then: read the database directly.

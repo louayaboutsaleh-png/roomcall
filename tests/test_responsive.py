@@ -83,10 +83,10 @@ def _open_requests_section(body):
 
 # ---------- tests ----------
 
-def test_A16_room_page_fits_375px_phone(client):
+def test_A16_room_page_fits_375px_phone(client, room_url):
     """
     Given a 375px-wide phone screen,
-    When I open `/room/12`,
+    When I open `/room/12` with the right code (see R10),
     Then all request buttons, the note field and Send are visible and tappable
     without horizontal scrolling.
 
@@ -99,8 +99,8 @@ def test_A16_room_page_fits_375px_phone(client):
     and at about 1366px.
     """
     # Given: a phone-width screen is set up by the viewport meta tag and CSS.
-    # When: the guest opens /room/12.
-    resp = client.get("/room/12")
+    # When: the guest opens /room/12 with the right code (see R10).
+    resp = client.get(room_url(12))
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
 
@@ -184,7 +184,7 @@ def _assert_button_full_width_and_usable(css, selector):
                 assert _decl(rule, prop) != bad, f"{selector} has {prop}: {bad}"
 
 
-def test_A17_reception_fits_phone_and_laptop(client, staff_key):
+def test_A17_reception_fits_phone_and_laptop(client, staff_key, room_url):
     """
     Given a 375px-wide phone screen and a laptop screen,
     When reception opens `/reception`,
@@ -204,10 +204,10 @@ def test_A17_reception_fits_phone_and_laptop(client, staff_key):
     # Given: two open requests with long unbroken notes that could overflow;
     # room 9999 is started (In progress), room 8888 stays Waiting.
     long_note = "x" * 200
-    resp = client.post("/room/9999", data={"type": "Maintenance", "note": long_note})
+    resp = client.post(room_url(9999), data={"type": "Maintenance", "note": long_note})
     assert resp.status_code == 302
     started_id = int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
-    resp = client.post("/room/8888", data={"type": "Water", "note": long_note})
+    resp = client.post(room_url(8888), data={"type": "Water", "note": long_note})
     assert resp.status_code == 302
     resp = client.post(
         "/reception", query_string={"key": staff_key},

@@ -44,10 +44,11 @@ def _all_rows(app):
         conn.close()
 
 
-def test_A13_invalid_or_missing_type_is_rejected_and_nothing_saved(app, client):
+def test_A13_invalid_or_missing_type_is_rejected_and_nothing_saved(app, client, room_url):
     """
     A13 (R5)
-    Given I submit a request for room 12 with type "Pizza" or with no type,
+    Given I submit a request for room 12 with the right code (see R10)
+    with type "Pizza" or with no type,
     When it is sent,
     Then it is rejected with a clear message (e.g. "Please choose a valid
     request type") and nothing is saved.
@@ -61,7 +62,7 @@ def test_A13_invalid_or_missing_type_is_rejected_and_nothing_saved(app, client):
 
     for label, data in cases.items():
         # When: it is sent.
-        response = client.post("/room/12", data=data)
+        response = client.post(room_url(12), data=data)
 
         # Then: rejected with a clear message inside the error element.
         assert response.status_code == 400, (
@@ -77,19 +78,19 @@ def test_A13_invalid_or_missing_type_is_rejected_and_nothing_saved(app, client):
     assert _all_rows(app) == [], "No request may be saved for an invalid type"
 
 
-def test_A14_note_of_201_characters_is_rejected_and_nothing_saved(app, client):
+def test_A14_note_of_201_characters_is_rejected_and_nothing_saved(app, client, room_url):
     """
     A14 (R5)
-    Given I am on /room/12,
+    Given I am on /room/12 with the right code (see R10),
     When I submit a note of 201 characters,
     Then it is rejected with the message "Note must be 200 characters or
     fewer" and nothing is saved.
     """
     # Given: the guest page for room 12 opens.
-    assert client.get("/room/12").status_code == 200
+    assert client.get(room_url(12)).status_code == 200
 
     # When: submit a valid type with a 201-character note.
-    response = client.post("/room/12", data={"type": "Towels", "note": "a" * 201})
+    response = client.post(room_url(12), data={"type": "Towels", "note": "a" * 201})
 
     # Then: rejected with exactly that message in the error element.
     assert response.status_code == 400, f"Expected 400, got {response.status_code}"
@@ -103,7 +104,7 @@ def test_A14_note_of_201_characters_is_rejected_and_nothing_saved(app, client):
     assert _all_rows(app) == [], "No request may be saved for a 201-character note"
 
     # Boundary: a 200-character note is accepted, so the limit is exactly 200.
-    ok = client.post("/room/12", data={"type": "Towels", "note": "a" * 200})
+    ok = client.post(room_url(12), data={"type": "Towels", "note": "a" * 200})
     assert ok.status_code in (302, 303), (
         f"200-character note: expected a redirect, got {ok.status_code}"
     )

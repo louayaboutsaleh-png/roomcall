@@ -1,8 +1,9 @@
 """Acceptance tests for SPEC R9 (rating): A26 and A27 (rating UI), A28 and A29
 (server side), plus one robustness test for the page after a rejected rating.
 
-SPEC says "with the right code (see R10)"; R10 is not built yet, so these use
-plain /room/12.
+Guest-side requests use room links with the right code (see R10), built by
+the room_url fixture. Redirect and poll URL checks still expect the plain
+/room/<n>?sent=<id> form the app gives today.
 """
 import re
 import sqlite3
@@ -25,8 +26,8 @@ def _rows(app):
     return {r[0]: (r[1], r[2], r[3]) for r in rows}
 
 
-def _send(client, room, req_type, note=""):
-    resp = client.post("/room/%d" % room, data={"type": req_type, "note": note})
+def _send(client, room_url, room, req_type, note=""):
+    resp = client.post(room_url(room), data={"type": req_type, "note": note})
     assert resp.status_code == 302
     return int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
 
@@ -44,10 +45,10 @@ def _make_done(client, key, request_id):
     _reception(client, key, request_id, "done")
 
 
-def _rate(client, room, request_id, rating, **extra):
+def _rate(client, room_url, room, request_id, rating, **extra):
     data = {"id": str(request_id), "rating": rating}
     data.update(extra)
-    return client.post("/room/%d/rating" % room, data=data)
+    return client.post(room_url(room, "/rating"), data=data)
 
 
 def _assert_rated_ok(resp, room, request_id):
@@ -62,27 +63,27 @@ def _assert_rejected(resp):
     assert REJECT_MESSAGE in resp.get_data(as_text=True).replace("&#39;", "'")
 
 
-def test_A28_second_rating_rejected_first_kept(app, client, staff_key):
+def test_A28_second_rating_rejected_first_kept(app, client, staff_key, room_url):
     """
     Given a request has already been rated,
     When another rating is sent for it,
     Then it is rejected and the first rating is kept.
     """
     # Given: room 12's Towels request is Done and rated 4.
-    req_id = _send(client, 12, "Towels")
+    req_id = _send(client, room_url, 12, "Towels")
     _make_done(client, staff_key, req_id)
-    _assert_rated_ok(_rate(client, 12, req_id, "4"), 12, req_id)
+    _assert_rated_ok(_rate(client, room_url, 12, req_id, "4"), 12, req_id)
     assert _rows(app) == {req_id: (12, "Done", 4)}
 
     # When: another rating (2, and also the same value 4) is sent for it.
     for second in ("2", "4", "5"):
-        resp = _rate(client, 12, req_id, second)
+        resp = _rate(client, room_url, 12, req_id, second)
         # Then: rejected and the first rating is kept.
         _assert_rejected(resp)
         assert _rows(app) == {req_id: (12, "Done", 4)}
 
 
-def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_key):
+def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_key, room_url):
     """
     Given a request,
     When a rating of 0, 6, "abc" is sent, or a rating is sent for a request
@@ -93,15 +94,16 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
     and When a rating submission also contains a comment or name field,
     Then only the number is stored.
 
-    Not tested here: "without the right code for that request's room" (R10
-    room codes are not built yet). Instead this checks a rating posted to
-    another room (/room/30/rating with room 12's id) is rejected.
+    Not tested here yet: "without the right code for that request's room"
+    (the app does not check room codes until R10.3). Instead this checks a
+    rating posted to another room (/room/30/rating with room 30's own right
+    code and room 12's id) is rejected.
     """
     # Given: room 12 has a Done request, a Waiting request and an In progress request.
-    done_id = _send(client, 12, "Towels", "Two extra towels please")
+    done_id = _send(client, room_url, 12, "Towels", "Two extra towels please")
     _make_done(client, staff_key, done_id)
-    waiting_id = _send(client, 12, "Water")
-    progress_id = _send(client, 12, "Cleaning")
+    waiting_id = _send(client, room_url, 12, "Water")
+    progress_id = _send(client, room_url, 12, "Cleaning")
     _reception(client, staff_key, progress_id, "start")
     initial = {
         done_id: (12, "Done", None),
@@ -112,22 +114,23 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
 
     # When: invalid ratings are sent for the Done request -> rejected, nothing stored.
     for bad in ("0", "6", "abc", "4.5", ""):
-        _assert_rejected(_rate(client, 12, done_id, bad))
+        _assert_rejected(_rate(client, room_url, 12, done_id, bad))
         assert _rows(app) == initial, "rating %r was stored" % bad
 
     # When: a valid rating is sent for requests that are not Done -> rejected.
     for not_done in (waiting_id, progress_id):
-        _assert_rejected(_rate(client, 12, not_done, "5"))
+        _assert_rejected(_rate(client, room_url, 12, not_done, "5"))
         assert _rows(app) == initial
 
-    # When: a rating for room 12's request is posted to room 30 -> rejected.
-    _assert_rejected(_rate(client, 30, done_id, "5"))
+    # When: a rating for room 12's request is posted to room 30 (with room 30's
+    # own right code, so this checks the room, not the code) -> rejected.
+    _assert_rejected(_rate(client, room_url, 30, done_id, "5"))
     assert _rows(app) == initial
 
     # When: a valid rating also carries comment and name fields.
     comment = "Fake comment zq7"
     name = "Fake Name Xy9"
-    resp = _rate(client, 12, done_id, "3", comment=comment, name=name)
+    resp = _rate(client, room_url, 12, done_id, "3", comment=comment, name=name)
 
     # Then: only the number is stored.
     _assert_rated_ok(resp, 12, done_id)
@@ -159,8 +162,8 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
 
 # ---------- rating UI helpers (A26, A27) ----------
 
-def _page(client, room, request_id):
-    resp = client.get("/room/%d" % room, query_string={"sent": request_id})
+def _page(client, room_url, room, request_id):
+    resp = client.get(room_url(room, sent=request_id))
     assert resp.status_code == 200
     return resp.get_data(as_text=True)
 
@@ -205,7 +208,7 @@ def _strip_js_comments(src):
     return re.sub(r"//[^\n]*", "", src)
 
 
-def test_A26_rating_offered_only_once_done(app, client, staff_key):
+def test_A26_rating_offered_only_once_done(app, client, staff_key, room_url):
     """
     Given my request from room 12 is Waiting or In progress,
     When I look at my page,
@@ -220,10 +223,10 @@ def test_A26_rating_offered_only_once_done(app, client, staff_key):
     question and the 5 stars. Real behaviour in a browser is checked by hand.
     """
     # Given: room 12 sent a Towels request; it is Waiting.
-    req_id = _send(client, 12, "Towels", "Two extra towels please")
+    req_id = _send(client, room_url, 12, "Towels", "Two extra towels please")
 
     # When: I look at my page. Then: no rating is offered.
-    body = _page(client, 12, req_id)
+    body = _page(client, room_url, 12, req_id)
     assert re.search(r'<span id="status">\s*Waiting\s*</span>', body)
     assert _rating_block(body).strip() == ""
     assert _star_buttons(body) == []
@@ -233,7 +236,7 @@ def test_A26_rating_offered_only_once_done(app, client, staff_key):
 
     # Given: reception taps Start -> In progress. Then: still no rating offered.
     _reception(client, staff_key, req_id, "start")
-    body = _page(client, 12, req_id)
+    body = _page(client, room_url, 12, req_id)
     assert re.search(r'<span id="status">\s*In progress\s*</span>', body)
     assert _rating_block(body).strip() == ""
     assert _star_buttons(body) == []
@@ -258,7 +261,7 @@ def test_A26_rating_offered_only_once_done(app, client, staff_key):
     assert _rows(app) == {req_id: (12, "Done", None)}
 
     # Then: the page (as fetched by the poll) asks the question with 5 stars, values 1-5.
-    body = _page(client, 12, req_id)
+    body = _page(client, room_url, 12, req_id)
     block = _rating_block(body)
     assert QUESTION in block
     assert _star_values(block) == ["1", "2", "3", "4", "5"]
@@ -274,7 +277,7 @@ def test_A26_rating_offered_only_once_done(app, client, staff_key):
     assert _rows(app) == {req_id: (12, "Done", None)}
 
 
-def test_A27_fourth_star_stores_4_and_thanks(app, client, staff_key):
+def test_A27_fourth_star_stores_4_and_thanks(app, client, staff_key, room_url):
     """
     Given my request is Done and not yet rated,
     When I tap the 4th star,
@@ -282,22 +285,22 @@ def test_A27_fourth_star_stores_4_and_thanks(app, client, staff_key):
     no longer offers stars.
     """
     # Given: room 12's request is Done and not yet rated.
-    req_id = _send(client, 12, "Towels")
+    req_id = _send(client, room_url, 12, "Towels")
     _make_done(client, staff_key, req_id)
-    values = _star_values(_rating_block(_page(client, 12, req_id)))
+    values = _star_values(_rating_block(_page(client, room_url, 12, req_id)))
     assert len(values) == 5
     fourth = values[3]
     assert fourth == "4"
 
     # When: the guest taps the 4th star (its name/value plus the hidden id).
-    resp = _rate(client, 12, req_id, fourth)
+    resp = _rate(client, room_url, 12, req_id, fourth)
 
     # Then: 4 is stored with that request and the guest goes back to the room page.
     _assert_rated_ok(resp, 12, req_id)
     assert _rows(app) == {req_id: (12, "Done", 4)}
 
     # The page thanks the guest and no longer offers stars or a rating form.
-    body = _page(client, 12, req_id)
+    body = _page(client, room_url, 12, req_id)
     block = _rating_block(body)
     assert "Thank you! You rated the service 4 out of 5." in block
     assert _star_buttons(body) == []
@@ -306,16 +309,16 @@ def test_A27_fourth_star_stores_4_and_thanks(app, client, staff_key):
     assert not re.search(r'<form\b[^>]*class="rating', body)
 
 
-def test_rejected_rating_page_polls_room_page(app, client, staff_key):
+def test_rejected_rating_page_polls_room_page(app, client, staff_key, room_url):
     """
     Robustness (not an acceptance criterion): a rating posted while the
     request is In progress is rejected with 400, and the page shown then
     still polls the room page (/room/12?sent=<id>), not the rating URL.
     """
-    req_id = _send(client, 12, "Towels")
+    req_id = _send(client, room_url, 12, "Towels")
     _reception(client, staff_key, req_id, "start")
 
-    resp = _rate(client, 12, req_id, "4")
+    resp = _rate(client, room_url, 12, req_id, "4")
 
     _assert_rejected(resp)
     assert _rows(app) == {req_id: (12, "In progress", None)}

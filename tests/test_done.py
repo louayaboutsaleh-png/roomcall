@@ -24,9 +24,9 @@ def _assert_redirects_to_reception(resp, key):
     assert parse_qs(loc.query) == {"key": [key]}
 
 
-def _send(client, room, req_type):
-    """Send a request from a room page and return its new ID."""
-    resp = client.post("/room/%d" % room, data={"type": req_type})
+def _send(client, room_url, room, req_type):
+    """Send a request from a room page (with its right code) and return its new ID."""
+    resp = client.post(room_url(room), data={"type": req_type})
     assert resp.status_code == 302
     return int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
 
@@ -40,15 +40,15 @@ def _start(client, key, request_id):
     _assert_redirects_to_reception(resp, key)
 
 
-def test_A11_reception_done_removes_request(app, client, staff_key, monkeypatch):
+def test_A11_reception_done_removes_request(app, client, staff_key, monkeypatch, room_url):
     """
     Given room 12's "Towels" request is In progress on /reception,
     When reception taps "Done",
     Then the request disappears from the open list.
     """
     # Given: room 12 Towels and room 30 Cleaning are open; room 12 is started.
-    room12_id = _send(client, 12, "Towels")
-    room30_id = _send(client, 30, "Cleaning")
+    room12_id = _send(client, room_url, 12, "Towels")
+    room30_id = _send(client, room_url, 30, "Cleaning")
     _start(client, staff_key, room12_id)
     assert _statuses(app) == {room12_id: (12, "In progress"), room30_id: (30, "Waiting")}
 
@@ -123,14 +123,11 @@ def _status_text(body):
     return match.group(1) if match else None
 
 
-def test_A12_guest_sees_done_without_resend(client, staff_key, app):
+def test_A12_guest_sees_done_without_resend(client, staff_key, app, room_url):
     """
     Given room 12's request was marked done,
-    When the guest looks at /room/12,
+    When the guest looks at /room/12 with the right code (see R10),
     Then the status shows "Done" (within 3 seconds, without the guest having to resend).
-
-    SPEC says "/room/12 with the right code (see R10)"; R10 is not built yet,
-    so this uses plain /room/12.
 
     The test client cannot run JS, so this checks both halves: the room page
     and script that poll every 3000 ms with a GET and copy only the #status
@@ -139,11 +136,11 @@ def test_A12_guest_sees_done_without_resend(client, staff_key, app):
     note = "Two extra towels please"
 
     # Given: room 12 sent "Towels" with a note; the guest sees it Waiting.
-    resp = client.post("/room/12", data={"type": "Towels", "note": note})
+    resp = client.post(room_url(12), data={"type": "Towels", "note": note})
     assert resp.status_code == 302
     sent_id = int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
 
-    resp = client.get("/room/12", query_string={"sent": sent_id})
+    resp = client.get(room_url(12, sent=sent_id))
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert _status_text(body) == "Waiting"
@@ -172,8 +169,8 @@ def test_A12_guest_sees_done_without_resend(client, staff_key, app):
     )
     _assert_redirects_to_reception(resp, staff_key)
 
-    # When: the guest's page polls /room/12 again (no resend).
-    resp = client.get("/room/12", query_string={"sent": sent_id})
+    # When: the guest's page polls room 12's page again (no resend).
+    resp = client.get(room_url(12, sent=sent_id))
 
     # Then: the status shows exactly "Done" and polling is no longer included.
     assert resp.status_code == 200
@@ -185,8 +182,8 @@ def test_A12_guest_sees_done_without_resend(client, staff_key, app):
     # Nothing was resent: still exactly one request, now Done.
     assert _statuses(app) == {sent_id: (12, "Done")}
 
-    # Another room cannot see this request's status.
-    other = client.get("/room/30", query_string={"sent": sent_id})
+    # Another room (with its own right code) cannot see this request's status.
+    other = client.get(room_url(30, sent=sent_id))
     assert other.status_code == 200
     other_body = other.get_data(as_text=True)
     assert 'id="status"' not in other_body

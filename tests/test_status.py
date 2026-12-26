@@ -11,9 +11,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # ---------- helpers ----------
 
-def _send(client, room, req_type):
-    """Send a request from a room page and return its new ID."""
-    resp = client.post("/room/%d" % room, data={"type": req_type})
+def _send(client, room_url, room, req_type):
+    """Send a request from a room page (with its right code) and return its new ID."""
+    resp = client.post(room_url(room), data={"type": req_type})
     assert resp.status_code == 302
     return int(parse_qs(urlparse(resp.headers["Location"]).query)["sent"][0])
 
@@ -120,14 +120,14 @@ def _contrast(a, b):
 
 # ---------- tests ----------
 
-def test_A21_waiting_request_shows_start_not_done(app, client, staff_key):
+def test_A21_waiting_request_shows_start_not_done(app, client, staff_key, room_url):
     """
     Given room 12's "Towels" request is Waiting,
     When reception opens /reception,
     Then it shows a "Start" button and no "Done" button for that request.
     """
     # Given: room 12 sent "Towels"; it is Waiting.
-    request_id = _send(client, 12, "Towels")
+    request_id = _send(client, room_url, 12, "Towels")
     assert _rows(app)[request_id][:2] == (12, "Waiting")
 
     # When: reception opens /reception.
@@ -142,7 +142,7 @@ def test_A21_waiting_request_shows_start_not_done(app, client, staff_key):
     assert 'value="done"' not in item
 
 
-def test_A22_start_moves_request_to_in_progress(app, client, staff_key):
+def test_A22_start_moves_request_to_in_progress(app, client, staff_key, room_url):
     """
     Given room 12's "Towels" request is Waiting on /reception,
     When reception taps "Start",
@@ -150,7 +150,7 @@ def test_A22_start_moves_request_to_in_progress(app, client, staff_key):
     and shows a "Done" button instead of "Start".
     """
     # Given: room 12's Towels request is Waiting and shows Start.
-    request_id = _send(client, 12, "Towels")
+    request_id = _send(client, room_url, 12, "Towels")
     item = _reception_item(client, staff_key, request_id)
     assert item is not None and _has_start(item)
 
@@ -168,7 +168,7 @@ def test_A22_start_moves_request_to_in_progress(app, client, staff_key):
     assert _rows(app)[request_id] == (12, "In progress", None)
 
 
-def test_A23_skipped_or_backward_steps_are_rejected(app, client, staff_key):
+def test_A23_skipped_or_backward_steps_are_rejected(app, client, staff_key, room_url):
     """
     Given a request is Waiting,
     When someone tries to mark it Done directly (without Start),
@@ -181,7 +181,7 @@ def test_A23_skipped_or_backward_steps_are_rejected(app, client, staff_key):
     done_at to a valid ISO time.
     """
     # Given: room 12's request is Waiting.
-    request_id = _send(client, 12, "Towels")
+    request_id = _send(client, room_url, 12, "Towels")
     assert _rows(app)[request_id] == (12, "Waiting", None)
 
     # When: someone posts Done directly, without Start.
@@ -212,22 +212,21 @@ def test_A23_skipped_or_backward_steps_are_rejected(app, client, staff_key):
     assert _reception_item(client, staff_key, request_id) is None
 
 
-def test_A24_guest_sees_in_progress_without_reload(app, client, staff_key):
+def test_A24_guest_sees_in_progress_without_reload(app, client, staff_key, room_url):
     """
     Given I sent a request from room 12,
     When reception taps "Start",
     Then my page shows the status "In progress" within 3 seconds without reloading.
 
-    SPEC says the room page uses the right code (see R10); R10 is not built
-    yet, so this uses plain /room/12.
+    The guest's page is room 12's page with the right code (see R10).
 
     The test client cannot run JS, so this checks both halves: room.js polls
     every 3000 ms with a GET and copies both the #status text and the pill's
     className; and the server response it fetches shows "In progress".
     """
     # Given: room 12 sent a request; the guest's page shows Waiting and polls.
-    request_id = _send(client, 12, "Towels")
-    resp = client.get("/room/12", query_string={"sent": request_id})
+    request_id = _send(client, room_url, 12, "Towels")
+    resp = client.get(room_url(12, sent=request_id))
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert _guest_pill(body) == ("pill pill-waiting", "Waiting")
@@ -250,7 +249,7 @@ def test_A24_guest_sees_in_progress_without_reload(app, client, staff_key):
 
     # Then: the next poll (a GET, no resend) shows "In progress", polling continues,
     # and the response is not cached.
-    resp = client.get("/room/12", query_string={"sent": request_id})
+    resp = client.get(room_url(12, sent=request_id))
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert _guest_pill(body) == ("pill pill-in-progress", "In progress")
@@ -259,7 +258,7 @@ def test_A24_guest_sees_in_progress_without_reload(app, client, staff_key):
     assert _rows(app) == {request_id: (12, "In progress", None)}
 
 
-def test_A25_status_colours_amber_blue_green(app, client, staff_key):
+def test_A25_status_colours_amber_blue_green(app, client, staff_key, room_url):
     """
     Given I am on room 12's page after sending a request,
     When its status is Waiting, In progress or Done,
@@ -279,13 +278,13 @@ def test_A25_status_colours_amber_blue_green(app, client, staff_key):
     }
 
     # Given: room 12 sent a request.
-    request_id = _send(client, 12, "Towels")
+    request_id = _send(client, room_url, 12, "Towels")
 
     for status, action in (("Waiting", None), ("In progress", "start"), ("Done", "done")):
         # When: its status is Waiting, then In progress, then Done.
         if action:
             _post_action(client, staff_key, request_id, action)
-        resp = client.get("/room/12", query_string={"sent": request_id})
+        resp = client.get(room_url(12, sent=request_id))
         assert resp.status_code == 200
 
         # Then: the pill has the matching class ...
