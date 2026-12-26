@@ -26,9 +26,9 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.5 | Manager QR page `/manager/qr` | A34 | Done (`75c7985`) |
 | R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | Done (`5cdf1e3`) |
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
-| R11.1 | `/manager` gate and page skeleton | A36 | Done |
-| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | **Next** |
-| R11.3 | Show the stats on `/manager` | A37, A38, A39 | To do |
+| R11.1 | `/manager` gate and page skeleton | A36 | Done (`5349fff`) |
+| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | Done |
+| R11.3 | Show the stats on `/manager` | A37, A38, A39 | **Next** |
 
 Each step follows the CLAUDE.md workflow: build, run the tester agent, run the
 reviewer agent, and commit and push only on a COMMIT verdict.
@@ -235,7 +235,7 @@ average time to Done and average rating. Test: A36.
 As built: `templates/manager.html` shows "—" in every slot until R11.3
 fills them in; the denied page is the same one `/reception` uses.
 
-**R11.2 `today_stats(db, now)`** — To do.
+**R11.2 `today_stats(db, now)`** — Done.
 Files: `app.py`, tests, `requirements.txt` (`tzdata`).
 Today = local midnight to next local midnight in `HOTEL_TZ`, converted to UTC
 ISO bounds; `WHERE created_at >= ? AND created_at < ?`. Counts by type with
@@ -244,6 +244,10 @@ zeros filled in; ties per decision 7; average time to Done only over rows with
 decimal); "—" when there is nothing to average. `now` is a parameter, and tests
 use a fixed time at local midday plus a midnight boundary case. Tests: A37,
 A38, A39.
+As built: `hotel_timezone()` falls back to `UTC` for an unset, empty or
+unknown `HOTEL_TZ` (the page shows the name, so a wrong value shows up as
+"UTC"); `today_bounds()` gives the UTC bounds; the average time is the mean in
+seconds, then rounded down. `tzdata==2026.6` is in `requirements.txt`.
 
 **R11.3 Show the stats on `/manager`** — To do.
 Render `today_stats(get_db(), datetime.now(timezone.utc))` as a simple

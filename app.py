@@ -4,7 +4,8 @@ import hmac
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import (
     Flask, current_app, g, make_response, redirect, render_template, request, url_for,
@@ -287,6 +288,78 @@ STATUS_UPDATES = {
     "done": "UPDATE requests SET status = 'Done', done_at = :now"
             " WHERE id = :id AND status = 'In progress'",
 }
+
+
+# Manager dashboard (R11). "Today" is the current date in the hotel's
+# timezone, from the non-secret environment variable HOTEL_TZ (default UTC).
+DEFAULT_HOTEL_TZ = "UTC"
+NO_VALUE = "—"  # shown when there is nothing to count or average
+
+
+def hotel_timezone():
+    """Return (name, ZoneInfo) for HOTEL_TZ; an unset, empty or unknown name means UTC.
+
+    The dashboard shows the name, so a wrong HOTEL_TZ is visible as "UTC".
+    """
+    name = os.environ.get("HOTEL_TZ", "").strip() or DEFAULT_HOTEL_TZ
+    try:
+        return name, ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return DEFAULT_HOTEL_TZ, ZoneInfo(DEFAULT_HOTEL_TZ)
+
+
+def today_bounds(now, tz):
+    """Return today's start and the next day's start in `tz`, as UTC ISO 8601 strings.
+
+    `now` is an aware datetime. The strings compare correctly with created_at,
+    which is always written as datetime.now(timezone.utc).isoformat().
+    """
+    today = now.astimezone(tz).date()
+    start = datetime.combine(today, time(0), tzinfo=tz)
+    end = datetime.combine(today + timedelta(days=1), time(0), tzinfo=tz)
+    return (start.astimezone(timezone.utc).isoformat(),
+            end.astimezone(timezone.utc).isoformat())
+
+
+def format_minutes(seconds):
+    """Whole minutes, rounded down ("5 min"); under one minute is "<1 min"."""
+    return "<1 min" if seconds < 60 else f"{int(seconds // 60)} min"
+
+
+def today_stats(db, now):
+    """Numbers for the requests sent today in the hotel's timezone (R11).
+
+    Returns a dict with: total, top (the most requested type, or all tied
+    types in REQUEST_TYPES order, or "—"), counts (every type, zeros
+    included, in REQUEST_TYPES order), avg_time (sent to Done, only over
+    requests that have a time done), avg_rating (one decimal) and tz.
+    """
+    tz_name, tz = hotel_timezone()
+    start, end = today_bounds(now, tz)
+    rows = db.execute(
+        "SELECT type, created_at, done_at, rating FROM requests"
+        " WHERE created_at >= ? AND created_at < ?",
+        (start, end),
+    ).fetchall()
+
+    counts = {t: 0 for t in REQUEST_TYPES}
+    for r in rows:
+        counts[r["type"]] += 1
+    most = max(counts.values())
+    top = ", ".join(t for t in REQUEST_TYPES if counts[t] == most) if most else NO_VALUE
+
+    # Old Done rows from v1 have no done_at; they are left out of the average.
+    durations = [
+        (datetime.fromisoformat(r["done_at"]) - datetime.fromisoformat(r["created_at"])).total_seconds()
+        for r in rows if r["done_at"] is not None
+    ]
+    avg_time = format_minutes(sum(durations) / len(durations)) if durations else NO_VALUE
+
+    ratings = [r["rating"] for r in rows if r["rating"] is not None]
+    avg_rating = f"{sum(ratings) / len(ratings):.1f}" if ratings else NO_VALUE
+
+    return {"total": len(rows), "top": top, "counts": counts,
+            "avg_time": avg_time, "avg_rating": avg_rating, "tz": tz_name}
 
 
 # Manager QR page (R10): without from/to it shows rooms 1 to 10, and at most
