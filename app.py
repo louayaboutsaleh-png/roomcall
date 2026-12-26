@@ -15,6 +15,7 @@ REQUEST_TYPES = ["Towels", "Cleaning", "Maintenance", "Water", "Other"]
 NOTE_MAX = 200
 SQLITE_INT_MAX = 2**63 - 1  # largest ID SQLite can store; bigger values would crash the query
 ROOM_PATTERN = re.compile(r"[0-9]{1,4}")
+RATING_PATTERN = re.compile(r"[1-5]")  # whole stars only (R9)
 
 # Privacy (SPEC R2): a request stores only these fields. No names, phones or emails.
 # Schema version 2 (PRAGMA user_version = 2). Version 1 had no done_at/rating and
@@ -205,7 +206,7 @@ def close_db(exc=None):
 def get_request(room, request_id):
     """Return the request with this ID for this room, or None."""
     return get_db().execute(
-        "SELECT id, type, note, status FROM requests WHERE id = ? AND room = ?",
+        "SELECT id, type, note, status, rating FROM requests WHERE id = ? AND room = ?",
         (request_id, room),
     ).fetchone()
 
@@ -299,6 +300,37 @@ def create_app(test_config=None):
             # room.js polls this page for the status (A12); never serve a stale copy.
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.post("/room/<number>/rating")
+    def rate_request(number):
+        """Store a 1-5 star rating for a Done request of this room, once (R9)."""
+        room = parse_room(number)
+        if room is None:
+            return render_template("invalid_room.html"), 400
+        # Read only these two fields; a comment, name or anything else is ignored (A29).
+        request_id = request.form.get("id", type=int)
+        rating = request.form.get("rating", "")
+        changed = 0
+        if (request_id is not None and 1 <= request_id <= SQLITE_INT_MAX
+                and RATING_PATTERN.fullmatch(rating)):
+            db = get_db()
+            # Only a Done request of this room that has no rating yet (A28, A29).
+            changed = db.execute(
+                "UPDATE requests SET rating = ?"
+                " WHERE id = ? AND room = ? AND status = 'Done' AND rating IS NULL",
+                (int(rating), request_id, room),
+            ).rowcount
+            db.commit()
+        if changed != 1:
+            sent = None
+            if request_id is not None and 1 <= request_id <= SQLITE_INT_MAX:
+                sent = get_request(room, request_id)
+            return render_template(
+                "room.html", room=room, types=REQUEST_TYPES, note_max=NOTE_MAX,
+                sent=sent, error="This request can't be rated.",
+            ), 400
+        # Post/Redirect/Get: the page now shows the thank-you line (A27).
+        return redirect(url_for("room_page", number=room, sent=request_id), code=303)
 
     @app.post("/room/<number>")
     def send_request(number):
