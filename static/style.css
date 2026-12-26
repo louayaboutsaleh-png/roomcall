@@ -383,3 +383,25 @@ textarea:focus-visible { border-color: var(--accent); }
 .empty-icon { font-size: 2.5rem; }
 .empty { margin: 0.5rem 0 0.25rem; font-weight: 700; font-size: 1.15rem; }
 .empty-sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+/* ---------- Manager dashboard (R11) ---------- */
+.stats-heading { margin: 0 0 0.75rem; font-size: 1.1rem; }
+.stats-list {
+  margin: 0 0 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.stat { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.stat dt { font-size: 0.9rem; color: var(--muted); }
+.stat dd { margin: 0.25rem 0 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.type-counts { list-style: none; margin: 0; padding: 0; }
+.type-counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.type-count { font-weight: 700; }
+.stats-tz { margin: 1rem 0 0; font-size: 0.9rem; color: var(--muted); }

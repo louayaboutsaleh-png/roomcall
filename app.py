@@ -483,6 +483,15 @@ def create_app(test_config=None):
         # Post/Redirect/Get back to the list; reloading does not post again.
         return staff_only(redirect(url_for("reception", key=key), code=303))
 
+    @app.get("/manager")
+    def manager():
+        # Same gate as /reception: check the key before touching the database (A36).
+        if not staff_key_ok(request.args.get("key", "")):
+            return staff_only(make_response(render_template("reception_denied.html"), 403))
+        return staff_only(make_response(render_template(
+            "manager.html", types=REQUEST_TYPES, stats=None,
+        )))
+
     @app.get("/manager/qr")
     def manager_qr():
         # Staff key first: without it no code is computed or shown (A34).

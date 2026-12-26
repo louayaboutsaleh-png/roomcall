@@ -24,10 +24,10 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.3 | Enforce the code on page, status poll and send | A30, A31, A32 | Done (`47e6f5b`) |
 | R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | Done (`cf00c43`) |
 | R10.5 | Manager QR page `/manager/qr` | A34 | Done (`75c7985`) |
-| R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | Done |
+| R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | Done (`5cdf1e3`) |
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
-| R11.1 | `/manager` gate and page skeleton | A36 | To do |
-| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | To do |
+| R11.1 | `/manager` gate and page skeleton | A36 | Done |
+| R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | **Next** |
 | R11.3 | Show the stats on `/manager` | A37, A38, A39 | To do |
 
 Each step follows the CLAUDE.md workflow: build, run the tester agent, run the
@@ -227,11 +227,13 @@ entry contains no secret, key or room code.
 
 ### R11 — Manager dashboard (A36–A39)
 
-**R11.1 `/manager` gate and page skeleton** — To do.
+**R11.1 `/manager` gate and page skeleton** — Done.
 `GET /manager` checks the staff key before touching the database (403 with
 the denied page otherwise, also when `STAFF_KEY` is unset or empty) and uses
 staff-only headers. Slots for total, most requested type, the five counts,
 average time to Done and average rating. Test: A36.
+As built: `templates/manager.html` shows "—" in every slot until R11.3
+fills them in; the denied page is the same one `/reception` uses.
 
 **R11.2 `today_stats(db, now)`** — To do.
 Files: `app.py`, tests, `requirements.txt` (`tzdata`).
