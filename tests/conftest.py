@@ -6,7 +6,52 @@ import pytest
 # Make app.py importable when running `python -m pytest` from the project root.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import glob  # noqa: E402
+import hashlib  # noqa: E402
+
+import app as app_module  # noqa: E402
 from app import create_app  # noqa: E402
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _real_db_snapshot():
+    """Name and SHA-256 of every roomcall.db* file in the project folder
+    (ignoring SQLite's short-lived -journal/-wal/-shm files)."""
+    snapshot = {}
+    for path in sorted(glob.glob(os.path.join(PROJECT_ROOT, "roomcall.db*"))):
+        if path.endswith(("-journal", "-wal", "-shm")):
+            continue
+        with open(path, "rb") as f:
+            snapshot[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
+    return snapshot
+
+
+@pytest.fixture(autouse=True, scope="session")
+def real_database_untouched(tmp_path_factory):
+    """Keep every test away from the real roomcall.db.
+
+    Prevention: during the run, the app's default database folder points to a
+    temporary folder, so a create_app() call without DATABASE cannot open the
+    real file. Detection: fail the run if a test still created the real app
+    (app.app) or anything changed roomcall.db* in the project folder.
+    """
+    before = _real_db_snapshot()
+    real_base_dir = app_module.BASE_DIR
+    decoy = tmp_path_factory.mktemp("default_db_dir")
+    app_module.BASE_DIR = str(decoy)
+    try:
+        yield
+    finally:
+        app_module.BASE_DIR = real_base_dir
+    assert app_module._app is None, "a test created the real app (app.app), which opens roomcall.db"
+    assert not (decoy / "roomcall.db").exists(), (
+        "a test called create_app() without a DATABASE; pass a temporary one"
+    )
+    assert _real_db_snapshot() == before, (
+        "roomcall.db* in the project folder changed during the tests"
+        " (a test touched it, or a dev server was running at the same time)"
+    )
 
 
 @pytest.fixture

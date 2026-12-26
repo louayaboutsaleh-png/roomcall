@@ -377,5 +377,24 @@ def create_app(test_config=None):
     return app
 
 
-# Used by `flask --app app run` and by the PythonAnywhere WSGI file.
-app = create_app()
+_app = None
+
+
+def __getattr__(name):
+    """Create the real app (and open roomcall.db) only when `app` is asked for.
+
+    `flask --app app run` and the PythonAnywhere WSGI file
+    (`from app import app as application`) both ask for `app`. Merely
+    importing this module, as the tests do, never touches roomcall.db.
+    """
+    global _app
+    if name == "app":
+        if _app is None:
+            try:
+                _app = create_app()
+            except AttributeError as exc:
+                # `from app import app` would turn this into a bare ImportError
+                # and hide the real traceback.
+                raise RuntimeError("create_app() failed") from exc
+        return _app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
