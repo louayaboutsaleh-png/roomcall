@@ -289,6 +289,22 @@ STATUS_UPDATES = {
 }
 
 
+# Manager QR page (R10): without from/to it shows rooms 1 to 10, and at most
+# 50 cards per page.
+QR_DEFAULT_FROM, QR_DEFAULT_TO = 1, 10
+QR_MAX_CARDS = 50
+QR_CARDS_PER_SHEET = 6  # 2 columns x 3 rows on A4
+
+
+def qr_range(first_text, last_text):
+    """Return (first, last) room numbers for the QR page, or None if the range is invalid."""
+    first = parse_room(first_text) if first_text is not None else QR_DEFAULT_FROM
+    last = parse_room(last_text) if last_text is not None else QR_DEFAULT_TO
+    if first is None or last is None or first > last or last - first + 1 > QR_MAX_CARDS:
+        return None
+    return first, last
+
+
 def staff_only(response):
     """Keep reception pages (and the key in their URL) out of caches and Referer headers."""
     response.headers["Cache-Control"] = "no-store"
@@ -466,6 +482,35 @@ def create_app(test_config=None):
             db.commit()
         # Post/Redirect/Get back to the list; reloading does not post again.
         return staff_only(redirect(url_for("reception", key=key), code=303))
+
+    @app.get("/manager/qr")
+    def manager_qr():
+        # Staff key first: without it no code is computed or shown (A34).
+        if not staff_key_ok(request.args.get("key", "")):
+            return staff_only(make_response(render_template("reception_denied.html"), 403))
+        rooms = qr_range(request.args.get("from"), request.args.get("to"))
+        if rooms is None:
+            return staff_only(make_response(render_template(
+                "manager_qr.html", sheets=[],
+                error=f"Please choose rooms from 1 to 9999, with 'from' not greater than"
+                      f" 'to' and at most {QR_MAX_CARDS} rooms per page"
+                      f" (for example &from=101&to=110).",
+            ), 400))
+        if room_code(rooms[0]) is None:
+            return staff_only(make_response(render_template(
+                "manager_qr.html", sheets=[],
+                error="ROOM_SECRET is not set on the server, so no QR cards can be made.",
+            ), 503))
+        cards = [
+            {"room": n,
+             "url": url_for("room_page", number=n, code=room_code(n), _external=True)}
+            for n in range(rooms[0], rooms[1] + 1)
+        ]
+        sheets = [cards[i:i + QR_CARDS_PER_SHEET]
+                  for i in range(0, len(cards), QR_CARDS_PER_SHEET)]
+        return staff_only(make_response(render_template(
+            "manager_qr.html", sheets=sheets, first=rooms[0], last=rooms[1], error=None,
+        )))
 
     return app
 

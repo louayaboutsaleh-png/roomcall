@@ -22,9 +22,9 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.1 | Room code helpers and test fixtures | enables A30–A34 | Done (`704ed8a`) |
 | R10.2 | Move tests to coded links (planned as R10.2a + R10.2b, done as one step) | keeps A1–A29 | Done (`4635f23`) |
 | R10.3 | Enforce the code on page, status poll and send | A30, A31, A32 | Done (`47e6f5b`) |
-| R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | Done |
-| R10.5 | Manager QR page `/manager/qr` | A34 | **Next** |
-| R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | To do |
+| R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | Done (`cf00c43`) |
+| R10.5 | Manager QR page `/manager/qr` | A34 | Done |
+| R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | **Next** |
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
 | R11.1 | `/manager` gate and page skeleton | A36 | To do |
 | R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | To do |
@@ -196,7 +196,7 @@ the scan page before any database read or write. Tests: a rating with no code,
 a wrong code, or `ROOM_SECRET` unset is rejected and `rating` stays NULL
 (A29's code clause, A31, A32); A27 still passes. See open issues below.
 
-**R10.5 Manager QR page** — To do.
+**R10.5 Manager QR page** — Done.
 Files: `app.py`, `templates/manager_qr.html`, `static/qr_cards.js`,
 `static/vendor/qrcode.min.js` (local copy of qrcodejs 1.0.0, the library the
 old page loaded from a CDN), tests.
@@ -207,6 +207,11 @@ each with `url_for("room_page", number=n, code=room_code(n), _external=True)`
 as text and in `data-url`; a local script draws the QR codes, so no CDN script
 runs on a page that holds every code. Staff-only headers; reuse the print CSS
 from `docs/qr_cards.html`. Test: A34.
+As built: an invalid range answers 400 and a missing `ROOM_SECRET` 503, both
+with the message and no cards; `from` given without `to` keeps the default
+`to=10`. There are no next/previous links or range form, so the staff key is
+never written into the page. `static/vendor/qrcode.LICENSE.txt` records the
+library's source, SRI hash and MIT licence.
 
 **R10.6 Delete the old cards; secret and code hygiene tests** — To do.
 `git rm docs/qr_cards.html`. A33: `ROOM_SECRET` is read only from the
