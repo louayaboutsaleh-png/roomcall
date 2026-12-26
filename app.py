@@ -307,6 +307,11 @@ def scan_qr_card():
     return guest_only(make_response(render_template("scan_qr.html"), 403))
 
 
+def invalid_room():
+    """The page for a room number that is not 1-9999 (A15)."""
+    return guest_only(make_response(render_template("invalid_room.html"), 400))
+
+
 def create_app(test_config=None):
     """Create the Flask app. Tests pass test_config to use a temporary database."""
     app = Flask(__name__)
@@ -327,7 +332,7 @@ def create_app(test_config=None):
         # Room number first (A15), then the room's secret code (R10).
         room = parse_room(number)
         if room is None:
-            return render_template("invalid_room.html"), 400
+            return invalid_room()
         code = request.args.get("code", "")
         if not room_code_ok(room, code):
             return scan_qr_card()
@@ -352,9 +357,12 @@ def create_app(test_config=None):
         """Store a 1-5 star rating for a Done request of this room, once (R9)."""
         room = parse_room(number)
         if room is None:
-            return render_template("invalid_room.html"), 400
-        # The code is passed on to the room page; this route checks it from R10.4.
+            return invalid_room()
+        # Without the right code, stop before any database read or write: no
+        # rating is stored and no request's details are shown (A29, A31, A32).
         code = request.args.get("code", "")
+        if not room_code_ok(room, code):
+            return scan_qr_card()
         # Read only these two fields; a comment, name or anything else is ignored (A29).
         request_id = request.form.get("id", type=int)
         rating = request.form.get("rating", "")
@@ -386,7 +394,7 @@ def create_app(test_config=None):
         # nothing is validated or saved (A31, A32).
         room = parse_room(number)
         if room is None:
-            return render_template("invalid_room.html"), 400
+            return invalid_room()
         code = request.args.get("code", "")
         if not room_code_ok(room, code):
             return scan_qr_card()

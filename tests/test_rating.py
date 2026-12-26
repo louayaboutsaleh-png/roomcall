@@ -68,6 +68,31 @@ def _assert_rejected(resp):
     assert REJECT_MESSAGE in resp.get_data(as_text=True).replace("&#39;", "'")
 
 
+SCAN_MESSAGE = "Please scan the QR card in your room"
+
+
+def _assert_code_rejected(client, url, request_id, label):
+    """A rating posted without the right code: 403 scan page, no request details, no form."""
+    resp = client.post(url, data={"id": str(request_id), "rating": "5"})
+    assert resp.status_code == 403, label
+    assert "Location" not in resp.headers, label
+    body = resp.get_data(as_text=True)
+    assert SCAN_MESSAGE in body, label
+    # No detail leak (open issue 2): none of the request's type, note, status or rating.
+    for text in ("Towels", "Two extra towels please", "Water", "Cleaning",
+                 "Waiting", "In progress", "Done", "Request sent",
+                 QUESTION, "out of 5", REJECT_MESSAGE):
+        assert text not in body.replace("&#39;", "'"), (label, text)
+    assert 'id="status"' not in body, label
+    assert 'id="rating"' not in body, label
+    assert _star_buttons(body) == [], label
+    # No request form.
+    assert "<form" not in body, label
+    assert 'name="type"' not in body, label
+    assert "<textarea" not in body, label
+    assert not re.search(r"<button\b", body), label
+
+
 def test_A28_second_rating_rejected_first_kept(app, client, staff_key, room_url):
     """
     Given a request has already been rated,
@@ -88,7 +113,8 @@ def test_A28_second_rating_rejected_first_kept(app, client, staff_key, room_url)
         assert _rows(app) == {req_id: (12, "Done", 4)}
 
 
-def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_key, room_url):
+def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_key, room_url,
+                                                            monkeypatch):
     """
     Given a request,
     When a rating of 0, 6, "abc" is sent, or a rating is sent for a request
@@ -99,10 +125,12 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
     and When a rating submission also contains a comment or name field,
     Then only the number is stored.
 
-    Not tested here yet: "without the right code for that request's room"
-    (the app does not check room codes until R10.3). Instead this checks a
-    rating posted to another room (/room/30/rating with room 30's own right
-    code and room 12's id) is rejected.
+    "Without the right code" is checked as: no code, an empty code, a wrong
+    code, room 13's code, and the old right code while ROOM_SECRET is unset.
+    Each is rejected with 403 and the scan page, which shows none of the
+    request's details (type, note, status, rating) and no form. A rating for
+    room 12's request posted to another room (/room/30/rating with room 30's
+    own right code) is also rejected.
     """
     # Given: room 12 has a Done request, a Waiting request and an In progress request.
     done_id = _send(client, room_url, 12, "Towels", "Two extra towels please")
@@ -131,6 +159,30 @@ def test_A29_invalid_ratings_rejected_and_only_number_stored(app, client, staff_
     # own right code, so this checks the room, not the code) -> rejected.
     _assert_rejected(_rate(client, room_url, 30, done_id, "5"))
     assert _rows(app) == initial
+
+    # When: a valid rating is sent for the unrated Done request without the
+    # right code for room 12 -> 403 scan page, no detail leak, nothing stored.
+    right = room_code(12)
+    wrong = ("0" if right[0] != "0" else "1") + right[1:]
+    without_right_code = {
+        "no code": "/room/12/rating",
+        "empty code": "/room/12/rating?code=",
+        "wrong code": "/room/12/rating?code=" + wrong,
+        "room 13's code": "/room/12/rating?code=" + room_code(13),
+    }
+    for label, url in without_right_code.items():
+        _assert_code_rejected(client, url, done_id, label)
+        assert _rows(app) == initial, label
+
+    # When: ROOM_SECRET is unset and the old right code is used (built by hand).
+    monkeypatch.delenv("ROOM_SECRET")
+    assert room_code(12) is None
+    _assert_code_rejected(client, "/room/12/rating?code=" + right, done_id, "ROOM_SECRET unset")
+    assert _rows(app) == initial
+
+    # Afterwards, with the secret restored and the right code, rating works (below).
+    monkeypatch.setenv("ROOM_SECRET", "test-only-not-a-real-room-secret")
+    assert room_code(12) == right
 
     # When: a valid rating also carries comment and name fields.
     comment = "Fake comment zq7"

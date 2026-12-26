@@ -1,7 +1,9 @@
 """Acceptance tests for SPEC R10 (secret room code) on the room page and send:
 A30, A31 and A32.
 
-The rating endpoint's own code check (part of A29) is not tested here.
+The rating endpoint's own code check (A29's code clause) is tested in
+test_rating.py (test_A29_...). Here, the A15 checks in test_A30 also cover
+POST /room/<n>/rating and the Referrer-Policy on "Invalid room number" pages.
 """
 import re
 import sqlite3
@@ -71,7 +73,8 @@ def test_A30_right_code_shows_form_and_send_is_saved(app, client, room_url):
     Then I see the request form and can send a request.
 
     Also checks: A15 still answers "Invalid room number" (not the scan
-    message) with or without a code, and guest pages send
+    message) with or without a code, on GET, POST send and POST rating, and
+    guest pages (including "Invalid room number" pages) send
     Referrer-Policy: no-referrer.
     """
     # Given: ROOM_SECRET is set (autouse room_secret fixture).
@@ -124,8 +127,11 @@ def test_A30_right_code_shows_form_and_send_is_saved(app, client, room_url):
                 client.get("/room/%s" % number, query_string=query),
                 client.post("/room/%s" % number, query_string=query,
                             data={"type": "Towels", "note": NOTE}),
+                client.post("/room/%s/rating" % number, query_string=query,
+                            data={"id": "1", "rating": "5"}),
             ):
                 assert resp.status_code == 400, (number, query)
+                assert resp.headers.get("Referrer-Policy") == "no-referrer", (number, query)
                 text = resp.get_data(as_text=True)
                 assert INVALID_ROOM in text, (number, query)
                 assert SCAN_MESSAGE not in text, (number, query)

@@ -22,8 +22,8 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.1 | Room code helpers and test fixtures | enables A30–A34 | Done (`704ed8a`) |
 | R10.2 | Move tests to coded links (planned as R10.2a + R10.2b, done as one step) | keeps A1–A29 | Done (`4635f23`) |
 | R10.3 | Enforce the code on page, status poll and send | A30, A31, A32 | Done (`47e6f5b`) |
-| R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | **Next** — see open issues |
-| R10.5 | Manager QR page `/manager/qr` | A34 | To do |
+| R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | Done |
+| R10.5 | Manager QR page `/manager/qr` | A34 | **Next** |
 | R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | To do |
 | R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
 | R11.1 | `/manager` gate and page skeleton | A36 | To do |
@@ -189,7 +189,7 @@ room"), no form, nothing read or saved. The code is carried in the send form,
 error page, redirect, `data-poll-url` and rating form. Guest pages send
 `Referrer-Policy: no-referrer`.
 
-**R10.4 Enforce the code on rating** — Next.
+**R10.4 Enforce the code on rating** — Done.
 Files: `app.py`, tests.
 The rating endpoint checks `room_code_ok` right after `parse_room` and returns
 the scan page before any database read or write. Tests: a rating with no code,
@@ -245,7 +245,9 @@ for A37 and A39 (an empty database shows 0 and "—" with status 200).
 
 ## Open issues for R10.4
 
-Found by the reviewer in R10.3; R10.4 must close them **before deploying R10**:
+Found by the reviewer in R10.3. Issues 1–3 are closed by R10.4 (issue 3: the
+"Invalid room number" pages now send `Referrer-Policy: no-referrer`); issue 4
+remains a hosting note:
 
 1. **The rating route does not check the code.** With no code, a wrong code,
    or with `ROOM_SECRET` unset (A32), anyone can rate an unrated Done request
