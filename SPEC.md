@@ -115,7 +115,7 @@ Each room link includes a secret code: `/room/12?code=...`. The code is derived 
 
 **A38 (R11)** Given today two requests were marked Done 4 and 6 minutes after they were sent, and one other request is still open, When staff open `/manager`, Then the average time from sent to Done shows 5 min.
 
-**A39 (R11)** Given today's Done requests were rated 5, 4 and 3 and one is not rated, When staff open `/manager`, Then the average rating shows 4.0; and Given there are no requests today, Then the page shows 0 requests and "—" for the most requested type and both averages, without an error.
+**A39 (R11)** Given today's Done requests were rated 5, 4 and 3 and one is not rated, When staff open `/manager`, Then the average rating shows 4.0; and Given there are no requests today, Then the page shows 0 requests and "—" for the most requested type and both averages, without an error. The average rating has one decimal, with halves rounded up (4.25 shows 4.3).
 
 ## Known risks
 
