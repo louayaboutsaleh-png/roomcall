@@ -25,7 +25,7 @@ Branch: `v2`. Status as of 26 December 2026.
 | R10.4 | Enforce the code on rating | A29 (code clause), A31, A32 | Done (`cf00c43`) |
 | R10.5 | Manager QR page `/manager/qr` | A34 | Done (`75c7985`) |
 | R10.6 | Delete `docs/qr_cards.html`; secret and code hygiene tests | A33, A35 | Done (`5cdf1e3`) |
-| R10.7 | Note the pilot-link break in AI_USE.md | — | To do (after R10 is deployed) |
+| R10.7 | Note the pilot-link break in AI_USE.md | — | Done |
 | R11.1 | `/manager` gate and page skeleton | A36 | Done (`5349fff`) |
 | R11.2 | `today_stats(db, now)` calculation | A37, A38, A39 | Done (`92b4d2a`) |
 | R11.3 | Show the stats on `/manager` | A37, A38, A39 | Done (`fdd84cd`) |
@@ -220,7 +220,7 @@ environment and its value is in no tracked file or Git history; the database
 has no code column and stores no code. A35: the old file is gone and no
 tracked file contains a valid room code.
 
-**R10.7 Note the pilot-link break in AI_USE.md** — To do, after R10 is deployed.
+**R10.7 Note the pilot-link break in AI_USE.md** — Done (AI_USE.md section 7).
 Pilot links and the printed v1 cards now show the scan message; the 17 pilot
 requests were kept by the migration with their IDs and a backup;
 `docs/qr_cards.html` was replaced by `/manager/qr`. The reviewer checks that the

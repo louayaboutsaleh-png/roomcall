@@ -211,3 +211,26 @@ We then checked both pages by hand in headless Edge, at exactly 375px wide and a
 - They sent 15 requests from those 10 rooms, and reception marked all 15 Done.
 - The database holds 17 requests from 11 rooms in total. The other 2 came from room 12 on 13 December; they were our own team tests, not pilot users.
 - Feedback: everything worked, and they called the new design "good".
+
+## 7. v2
+
+**What we built with the agents** (branch `v2`, merged into `main`; requirements R8–R11 and criteria A21–A39 in `SPEC.md`):
+- **R8, In progress:** reception moves a request from Waiting to In progress to Done, and the guest sees a status colour for each one. This needed a new database schema with a migration at startup.
+- **R9, rating:** once a request is Done, the guest can rate it from 1 to 5 stars, one time.
+- **R10, room codes:** each room link now carries a secret code derived from `ROOM_SECRET`. A link without the right code shows "Please scan the QR card in your room". Staff print the cards from the new manager QR page, `/manager/qr`, which replaced `docs/qr_cards.html`.
+- **R11, stats dashboard:** `/manager` shows today's numbers: total requests, requests per type, the most requested type, the average time to Done and the average rating.
+
+**How the agents helped:**
+- **architect:** planned all of v2 in steps of about 30 minutes. The plan, with our decisions and progress, is in `docs/v2-plan.md`.
+- **tester:** wrote one test per acceptance criterion. All 75 tests pass on `main`.
+- **reviewer:**
+  - It gave FIX FIRST on R8.1 (schema and migration). We fixed the problems before committing.
+  - In R9.2 it found a polling bug before we committed. After a rejected rating, `room.js` kept polling the rating URL and got 405 forever. It now polls the room page from `data-poll-url`.
+  - In R10.3 it found that the rating route didn't check the room code. We fixed that in R10.4.
+
+**Pilot links stopped working, by design.** After R10, the v1 pilot links (such as `/room/101`, sent by WhatsApp) and the old printed cards don't include a code, so they show the scan message. This was planned (decision 3 in `docs/v2-plan.md`). The pilot was over, and its data was kept. We printed new cards from `/manager/qr`.
+
+**Deploying to PythonAnywhere:**
+- We made a backup of the database before deploying.
+- At deploy time the live database held 27 requests: the 17 pilot requests from section 6, plus 10 we added afterwards for demos and our own testing.
+- `SELECT count(*) FROM requests` returned 27 both before and after the migration, and `user_version` was 2.
