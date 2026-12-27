@@ -4,7 +4,7 @@ The architect agent's plan for version 2, updated with the decisions taken and
 the progress so far. Requirements and acceptance criteria are in `SPEC.md`
 (R8–R11, A21–A39), which remains the source of truth.
 
-Branch: `v2`. Status as of 26 December 2026.
+Branch: `v2`. Status as of 27 December 2026.
 
 ## Status at a glance
 
@@ -115,7 +115,9 @@ Old Done rows have no `done_at`, so R11 leaves them out of the average time.
 **Before deploying:** download `roomcall.db` from PythonAnywhere, run the
 migration on a copy and check that `SELECT count(*) FROM requests` is 17. After
 the reload, check the count again on the server. (The local `roomcall.db` holds
-only 1 request; the 17 pilot requests are on PythonAnywhere.)
+only 1 request; the 17 pilot requests are on PythonAnywhere.) At the actual
+deploy the live database held 27 requests (the 17 pilot requests plus 10 added
+later), and the count was 27 before and after; see AI_USE.md section 7.
 
 ## Steps
 

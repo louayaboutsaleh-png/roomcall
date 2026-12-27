@@ -226,7 +226,7 @@ We then checked both pages by hand in headless Edge, at exactly 375px wide and a
 - **reviewer:**
   - It gave FIX FIRST on R8.1 (schema and migration). We fixed the problems before committing.
   - In R9.2 it found a polling bug before we committed. After a rejected rating, `room.js` kept polling the rating URL and got 405 forever. It now polls the room page from `data-poll-url`.
-  - In R10.3 it found that the rating route didn't check the room code. We fixed that in R10.4.
+  - In R10.3 it found that the rating route didn't check the room code, and that a rejected rating showed a request's type, status and rating. We fixed both in R10.4.
 
 **Pilot links stopped working, by design.** After R10, the v1 pilot links (such as `/room/101`, sent by WhatsApp) and the old printed cards don't include a code, so they show the scan message. This was planned (decision 3 in `docs/v2-plan.md`). The pilot was over, and its data was kept. We printed new cards from `/manager/qr`.
 
